@@ -63,7 +63,7 @@ cp apps/mobile/.env.example apps/mobile/.env
 
 ```bash
 pnpm web
-pnpm practitioner
+pnpm practitioner   # http://localhost:3001
 pnpm mobile
 ```
 

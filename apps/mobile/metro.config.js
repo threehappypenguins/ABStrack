@@ -1,6 +1,6 @@
 const path = require('path');
 
-const { getDefaultConfig } = require('@expo/metro-config');
+const { getDefaultConfig } = require('expo/metro-config');
 const { mergeConfig } = require('metro-config');
 const { withNativeWind } = require('nativewind/metro');
 
@@ -51,14 +51,17 @@ const customConfig = {
       const isPowerSyncPackageJson =
         typeof moduleName === 'string' &&
         moduleName.includes('@powersync') &&
-        moduleName.includes('common') &&
+        (moduleName.includes('common') || moduleName.includes('react-native')) &&
         moduleName.endsWith('package.json');
 
       if (isPowerSyncPackageJson) {
-        const commonEntry = require.resolve('@powersync/common');
+        const packageName = moduleName.includes('react-native')
+          ? '@powersync/react-native'
+          : '@powersync/common';
+        const packageEntry = require.resolve(packageName);
         return {
           type: 'sourceFile',
-          filePath: path.join(path.dirname(commonEntry), '..', 'package.json'),
+          filePath: path.join(path.dirname(packageEntry), '..', 'package.json'),
         };
       }
 

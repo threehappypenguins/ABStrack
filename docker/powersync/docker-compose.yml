@@ -1,0 +1,60 @@
+# Local PowerSync for ABStrack. Requires `pnpm dlx supabase start` first so the
+# external network `supabase_network_ABStrack` exists (project_id in supabase/config.toml).
+#
+# Start:  pnpm powersync:start
+# Stop:   pnpm powersync:stop
+
+services:
+  powersync-storage:
+    image: postgres:18
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: postgres
+      POSTGRES_DB: powersync_storage
+    volumes:
+      - powersync_storage_data:/var/lib/postgresql
+    healthcheck:
+      test: ['CMD-SHELL', 'pg_isready -U postgres -d powersync_storage']
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  powersync:
+    image: journeyapps/powersync-service:latest
+    restart: unless-stopped
+    command: ['start', '-r', 'unified']
+    depends_on:
+      powersync-storage:
+        condition: service_healthy
+    ports:
+      - '8080:8080'
+    volumes:
+      - ./service.yaml:/config/service.yaml:ro
+      - ../../packages/powersync/sync-rules.yaml:/config/sync-config.yaml:ro
+    environment:
+      POWERSYNC_CONFIG_PATH: /config/service.yaml
+      PS_DATA_SOURCE_URI: postgresql://powersync_role:powersync@db:5432/postgres
+      PS_STORAGE_SOURCE_URI: postgresql://postgres:postgres@powersync-storage:5432/powersync_storage
+    networks:
+      - default
+      - supabase
+    healthcheck:
+      test:
+        [
+          'CMD',
+          'node',
+          '-e',
+          "fetch('http://localhost:8080/probes/liveness').then(r => r.ok ? process.exit(0) : process.exit(1)).catch(() => process.exit(1))",
+        ]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+
+networks:
+  supabase:
+    name: supabase_network_ABStrack
+    external: true
+
+volumes:
+  powersync_storage_data:

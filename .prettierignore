@@ -8,6 +8,10 @@
 **/.next
 **/out-tsc
 **/test-output
+**/.vitest
 **/.expo
 **/web-build
 **/next-env.d.ts
+.nx/self-healing
+.nx/polygraph
+.nx/migrate-runs

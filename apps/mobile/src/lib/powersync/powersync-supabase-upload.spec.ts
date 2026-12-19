@@ -8,8 +8,11 @@ import {
   PresetDataError,
   removeEpisodeMediaStorageObjectPathsWithResult,
 } from '@abstrack/supabase';
-import type { AbstractPowerSyncDatabase } from '@powersync/react-native';
-import { CrudBatch, CrudEntry, UpdateType } from '@powersync/react-native';
+import type {
+  CommonPowerSyncDatabase,
+  CrudEntry,
+} from '@powersync/react-native';
+import { CrudBatch, UpdateType } from '@powersync/react-native';
 
 import {
   applyPowerSyncCrudEntryToSupabase,
@@ -40,6 +43,30 @@ const mockRemoveEpisodeMediaStorageObjectPathsWithResult = jest.mocked(
 );
 
 const mobilePackageJsonPath = join(__dirname, '../../../package.json');
+
+/**
+ * Builds a {@link CrudEntry} fixture. PowerSync v2 made `CrudEntry` an interface, so tests cannot
+ * call `new CrudEntry(...)`.
+ */
+function makeCrudEntry(
+  clientId: number,
+  op: UpdateType,
+  table: string,
+  id: string,
+  _transactionId?: number,
+  opData?: Record<string, unknown>,
+): CrudEntry {
+  return {
+    clientId,
+    op,
+    table,
+    id,
+    opData,
+    toJSON: () => ({}),
+    equals: () => false,
+    toComparisonArray: () => [],
+  };
+}
 
 type TableOp =
   | {
@@ -181,7 +208,7 @@ describe('normalizePowerSyncRowForSupabase', () => {
 describe('applyPowerSyncCrudEntryToSupabase', () => {
   it('PUT merges id into opData, normalizes, and upserts with onConflict id', async () => {
     const { client, ops } = createSupabaseUploadMock();
-    const entry = new CrudEntry(
+    const entry = makeCrudEntry(
       1,
       UpdateType.PUT,
       'episodes',
@@ -205,7 +232,7 @@ describe('applyPowerSyncCrudEntryToSupabase', () => {
 
   it('PUT normalizes episode_symptoms booleans before upsert', async () => {
     const { client, ops } = createSupabaseUploadMock();
-    const entry = new CrudEntry(
+    const entry = makeCrudEntry(
       2,
       UpdateType.PUT,
       'episode_symptoms',
@@ -228,7 +255,7 @@ describe('applyPowerSyncCrudEntryToSupabase', () => {
 
   it('PATCH sends normalized opData with update eq id and select id maybeSingle', async () => {
     const { client, ops } = createSupabaseUploadMock();
-    const entry = new CrudEntry(
+    const entry = makeCrudEntry(
       3,
       UpdateType.PATCH,
       'episodes',
@@ -249,7 +276,7 @@ describe('applyPowerSyncCrudEntryToSupabase', () => {
 
   it('DELETE uses delete eq id and select id maybeSingle', async () => {
     const { client, ops } = createSupabaseUploadMock();
-    const entry = new CrudEntry(4, UpdateType.DELETE, 'episodes', 'e3');
+    const entry = makeCrudEntry(4, UpdateType.DELETE, 'episodes', 'e3');
     await applyPowerSyncCrudEntryToSupabase(client, entry);
     expect(ops).toEqual([{ kind: 'delete', table: 'episodes', id: 'e3' }]);
   });
@@ -258,7 +285,7 @@ describe('applyPowerSyncCrudEntryToSupabase', () => {
     const { client, ops } = createSupabaseUploadMock({
       zeroRowDeleteForTable: { episodes: true },
     });
-    const entry = new CrudEntry(5, UpdateType.DELETE, 'episodes', 'e3-missing');
+    const entry = makeCrudEntry(5, UpdateType.DELETE, 'episodes', 'e3-missing');
     await applyPowerSyncCrudEntryToSupabase(client, entry);
     expect(ops).toEqual([
       { kind: 'delete', table: 'episodes', id: 'e3-missing' },
@@ -272,7 +299,7 @@ describe('applyPowerSyncCrudEntryToSupabase', () => {
     const client = {
       from: jest.fn(() => ({ upsert })),
     } as unknown as AbstrackSupabaseClient;
-    const entry = new CrudEntry(
+    const entry = makeCrudEntry(
       5,
       UpdateType.PUT,
       'episodes',
@@ -306,11 +333,11 @@ describe('applyPowerSyncCrudEntryToSupabase', () => {
       const execute = jest.fn().mockResolvedValue(undefined);
       const powerSyncDatabase = {
         execute,
-      } as unknown as AbstractPowerSyncDatabase;
+      } as unknown as CommonPowerSyncDatabase;
 
       await applyPowerSyncCrudEntryToSupabase(
         client,
-        new CrudEntry(10, UpdateType.DELETE, 'episode_symptoms', 'sym-1'),
+        makeCrudEntry(10, UpdateType.DELETE, 'episode_symptoms', 'sym-1'),
         powerSyncDatabase,
       );
 
@@ -364,8 +391,8 @@ describe('applyPowerSyncCrudEntryToSupabase', () => {
       const execute = jest.fn().mockResolvedValue(undefined);
       await applyPowerSyncCrudEntryToSupabase(
         client,
-        new CrudEntry(10, UpdateType.DELETE, 'episode_symptoms', 'sym-fail'),
-        { execute } as unknown as AbstractPowerSyncDatabase,
+        makeCrudEntry(10, UpdateType.DELETE, 'episode_symptoms', 'sym-fail'),
+        { execute } as unknown as CommonPowerSyncDatabase,
       );
 
       expect(ops).toEqual([
@@ -386,7 +413,7 @@ describe('applyPowerSyncCrudEntryToSupabase', () => {
       const { client, ops } = createSupabaseUploadMock();
       await applyPowerSyncCrudEntryToSupabase(
         client,
-        new CrudEntry(11, UpdateType.DELETE, 'episode_symptoms', 'sym-2'),
+        makeCrudEntry(11, UpdateType.DELETE, 'episode_symptoms', 'sym-2'),
       );
 
       expect(ops).toEqual([
@@ -412,7 +439,7 @@ describe('applyPowerSyncCrudEntryToSupabase', () => {
       await expect(
         applyPowerSyncCrudEntryToSupabase(
           client,
-          new CrudEntry(12, UpdateType.DELETE, 'episode_symptoms', 'sym-3'),
+          makeCrudEntry(12, UpdateType.DELETE, 'episode_symptoms', 'sym-3'),
         ),
       ).rejects.toEqual({ message: 'row-level security policy' });
 
@@ -436,7 +463,7 @@ describe('applyPowerSyncCrudEntryToSupabase', () => {
 
       await applyPowerSyncCrudEntryToSupabase(
         client,
-        new CrudEntry(12, UpdateType.DELETE, 'episode_symptoms', 'sym-3b'),
+        makeCrudEntry(12, UpdateType.DELETE, 'episode_symptoms', 'sym-3b'),
       );
 
       expect(ops).toEqual([
@@ -458,7 +485,7 @@ describe('applyPowerSyncCrudEntryToSupabase', () => {
       await expect(
         applyPowerSyncCrudEntryToSupabase(
           client,
-          new CrudEntry(13, UpdateType.DELETE, 'episode_symptoms', 'sym-4'),
+          makeCrudEntry(13, UpdateType.DELETE, 'episode_symptoms', 'sym-4'),
         ),
       ).rejects.toThrow('metadata query failed');
 
@@ -488,11 +515,11 @@ describe('applyPowerSyncCrudEntryToSupabase', () => {
       const execute = jest.fn().mockResolvedValue(undefined);
       const powerSyncDatabase = {
         execute,
-      } as unknown as AbstractPowerSyncDatabase;
+      } as unknown as CommonPowerSyncDatabase;
 
       await applyPowerSyncCrudEntryToSupabase(
         client,
-        new CrudEntry(20, UpdateType.DELETE, 'episode_media', 'med-1'),
+        makeCrudEntry(20, UpdateType.DELETE, 'episode_media', 'med-1'),
         powerSyncDatabase,
       );
 
@@ -538,7 +565,7 @@ describe('applyPowerSyncCrudEntryToSupabase', () => {
       const { client, ops } = createSupabaseUploadMock();
       await applyPowerSyncCrudEntryToSupabase(
         client,
-        new CrudEntry(21, UpdateType.DELETE, 'episode_media', 'med-2'),
+        makeCrudEntry(21, UpdateType.DELETE, 'episode_media', 'med-2'),
       );
 
       expect(ops).toEqual([
@@ -564,7 +591,7 @@ describe('applyPowerSyncCrudEntryToSupabase', () => {
       await expect(
         applyPowerSyncCrudEntryToSupabase(
           client,
-          new CrudEntry(22, UpdateType.DELETE, 'episode_media', 'med-3'),
+          makeCrudEntry(22, UpdateType.DELETE, 'episode_media', 'med-3'),
         ),
       ).rejects.toEqual({ message: 'JWT expired' });
 
@@ -588,7 +615,7 @@ describe('applyPowerSyncCrudEntryToSupabase', () => {
 
       await applyPowerSyncCrudEntryToSupabase(
         client,
-        new CrudEntry(22, UpdateType.DELETE, 'episode_media', 'med-3b'),
+        makeCrudEntry(22, UpdateType.DELETE, 'episode_media', 'med-3b'),
       );
 
       expect(ops).toEqual([
@@ -610,7 +637,7 @@ describe('applyPowerSyncCrudEntryToSupabase', () => {
       await expect(
         applyPowerSyncCrudEntryToSupabase(
           client,
-          new CrudEntry(23, UpdateType.DELETE, 'episode_media', 'med-4'),
+          makeCrudEntry(23, UpdateType.DELETE, 'episode_media', 'med-4'),
         ),
       ).rejects.toThrow('episode_media select failed');
 
@@ -629,9 +656,10 @@ describe('drainPendingEpisodeMediaStorageCleanupQueue', () => {
 
   it('no-ops when database lacks getAll/execute', async () => {
     const { client } = createSupabaseUploadMock();
-    await drainPendingEpisodeMediaStorageCleanupQueue(client, {
-      handleCrudCheckpoint: jest.fn(),
-    } as unknown as AbstractPowerSyncDatabase);
+    await drainPendingEpisodeMediaStorageCleanupQueue(
+      client,
+      {} as unknown as CommonPowerSyncDatabase,
+    );
     expect(
       mockRemoveEpisodeMediaStorageObjectPathsWithResult,
     ).not.toHaveBeenCalled();
@@ -651,7 +679,7 @@ describe('drainPendingEpisodeMediaStorageCleanupQueue', () => {
     const database = {
       getAll,
       execute,
-    } as unknown as AbstractPowerSyncDatabase;
+    } as unknown as CommonPowerSyncDatabase;
 
     await drainPendingEpisodeMediaStorageCleanupQueue(client, database);
 
@@ -694,7 +722,7 @@ describe('drainPendingEpisodeMediaStorageCleanupQueue', () => {
     const database = {
       getAll,
       execute,
-    } as unknown as AbstractPowerSyncDatabase;
+    } as unknown as CommonPowerSyncDatabase;
 
     await drainPendingEpisodeMediaStorageCleanupQueue(client, database);
 
@@ -720,38 +748,16 @@ describe('drainPendingEpisodeMediaStorageCleanupQueue', () => {
 });
 
 describe('uploadPowerSyncCrudBatchToSupabase', () => {
-  it('throws when handleCrudCheckpoint is missing (SDK private API contract)', async () => {
-    const { client } = createSupabaseUploadMock();
-    const database = {} as unknown as AbstractPowerSyncDatabase;
-    const batch = new CrudBatch(
-      [
-        new CrudEntry(1, UpdateType.PUT, 'episodes', 'a', undefined, {
-          started_at: '1',
-        }),
-      ],
-      false,
-      jest.fn(),
-    );
-    await expect(
-      uploadPowerSyncCrudBatchToSupabase(client, batch, database),
-    ).rejects.toThrow(
-      `Expected pins: @powersync/react-native ${POWERSYNC_UPLOAD_RUNTIME_PIN_REACT_NATIVE}`,
-    );
-  });
-
-  it('applies each CRUD entry in order then checkpoints through each client id', async () => {
+  it('applies each CRUD entry in order and leaves dequeue to the caller', async () => {
     const { client, ops } = createSupabaseUploadMock();
-    const checkpoint = jest.fn().mockResolvedValue(undefined);
-    const database = {
-      handleCrudCheckpoint: checkpoint,
-    } as unknown as AbstractPowerSyncDatabase;
+    const database = {} as unknown as CommonPowerSyncDatabase;
     const complete = jest.fn().mockResolvedValue(undefined);
     const batch = new CrudBatch(
       [
-        new CrudEntry(1, UpdateType.PUT, 'episodes', 'a', undefined, {
+        makeCrudEntry(1, UpdateType.PUT, 'episodes', 'a', undefined, {
           started_at: '1',
         }),
-        new CrudEntry(2, UpdateType.PATCH, 'episodes', 'a', undefined, {
+        makeCrudEntry(2, UpdateType.PATCH, 'episodes', 'a', undefined, {
           ended_at: '2',
         }),
       ],
@@ -760,13 +766,10 @@ describe('uploadPowerSyncCrudBatchToSupabase', () => {
     );
     await uploadPowerSyncCrudBatchToSupabase(client, batch, database);
     expect(ops.map((o) => o.kind)).toEqual(['upsert', 'patch']);
-    expect(checkpoint).toHaveBeenCalledTimes(2);
-    expect(checkpoint).toHaveBeenNthCalledWith(1, 1);
-    expect(checkpoint).toHaveBeenNthCalledWith(2, 2);
     expect(complete).not.toHaveBeenCalled();
   });
 
-  it('checkpoints only successful prefixes when a later entry fails', async () => {
+  it('stops on the first failed entry without completing the batch', async () => {
     let upsertCalls = 0;
     const ops: TableOp[] = [];
     const client = {
@@ -788,22 +791,20 @@ describe('uploadPowerSyncCrudBatchToSupabase', () => {
       },
     } as unknown as AbstrackSupabaseClient;
 
-    const checkpoint = jest.fn().mockResolvedValue(undefined);
-    const database = {
-      handleCrudCheckpoint: checkpoint,
-    } as unknown as AbstractPowerSyncDatabase;
+    const complete = jest.fn().mockResolvedValue(undefined);
+    const database = {} as unknown as CommonPowerSyncDatabase;
 
     const batch = new CrudBatch(
       [
-        new CrudEntry(1, UpdateType.PUT, 'episodes', 'a', undefined, {
+        makeCrudEntry(1, UpdateType.PUT, 'episodes', 'a', undefined, {
           started_at: '1',
         }),
-        new CrudEntry(2, UpdateType.PUT, 'episodes', 'b', undefined, {
+        makeCrudEntry(2, UpdateType.PUT, 'episodes', 'b', undefined, {
           started_at: '2',
         }),
       ],
       false,
-      jest.fn().mockResolvedValue(undefined),
+      complete,
     );
 
     await expect(
@@ -813,7 +814,6 @@ describe('uploadPowerSyncCrudBatchToSupabase', () => {
     });
 
     expect(ops).toHaveLength(1);
-    expect(checkpoint).toHaveBeenCalledTimes(1);
-    expect(checkpoint).toHaveBeenCalledWith(1);
+    expect(complete).not.toHaveBeenCalled();
   });
 });

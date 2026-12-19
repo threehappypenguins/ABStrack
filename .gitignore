@@ -3,6 +3,7 @@
 # compiled output
 dist
 tmp
+.ci-db-types.*
 out-tsc
 
 # TypeScript incremental build caches (noisy; do not commit)
@@ -20,8 +21,9 @@ node_modules
 .settings/
 *.sublime-workspace
 
-# Cursor (may contain API keys in .cursor/mcp.json)
-.cursor/
+# Cursor local MCP config (may contain API keys). Keep review rules tracked.
+**/.cursor/*
+!**/.cursor/BUGBOT.md
 
 # IDE - VSCode
 .vscode/*
@@ -95,3 +97,8 @@ test-output
 .next
 out
 vitest.config.*.timestamp*
+.vitest
+.claude/worktrees
+.nx/polygraph
+.nx/self-healing
+.nx/migrate-runs

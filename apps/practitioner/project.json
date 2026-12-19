@@ -30,7 +30,7 @@
       "continuous": true,
       "options": {
         "cwd": "apps/practitioner",
-        "command": "next dev --webpack"
+        "command": "next dev --webpack --port 3001"
       },
       "executor": "nx:run-commands",
       "configurations": {},

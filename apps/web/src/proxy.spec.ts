@@ -5,6 +5,16 @@ jest.mock('./lib/supabase/server-client', () => ({
   createServerClient: jest.fn(),
 }));
 
+function mockResponseHeaders() {
+  const store = new Map<string, string>();
+  return {
+    set: jest.fn((key: string, value: string) => {
+      store.set(key.toLowerCase(), value);
+    }),
+    get: jest.fn((key: string) => store.get(key.toLowerCase()) ?? null),
+  };
+}
+
 jest.mock('next/server', () => ({
   __esModule: true,
   NextResponse: {
@@ -16,6 +26,7 @@ jest.mock('next/server', () => ({
       }> = [];
       return {
         type: 'next',
+        headers: mockResponseHeaders(),
         cookies: {
           set: jest.fn(
             (
@@ -39,6 +50,7 @@ jest.mock('next/server', () => ({
       return {
         type: 'redirect',
         location: url.toString(),
+        headers: mockResponseHeaders(),
         cookies: {
           set: jest.fn(
             (
@@ -124,13 +136,21 @@ describe('web auth proxy', () => {
       return Promise.resolve({
         auth: {
           getUser: jest.fn(async () => {
-            cookieMethods?.setAll?.([
+            cookieMethods?.setAll?.(
+              [
+                {
+                  name: 'sb-refresh-token',
+                  value: '',
+                  options: { maxAge: 0, path: '/' },
+                },
+              ],
               {
-                name: 'sb-refresh-token',
-                value: '',
-                options: { maxAge: 0, path: '/' },
+                'Cache-Control':
+                  'private, no-cache, no-store, must-revalidate, max-age=0',
+                Expires: '0',
+                Pragma: 'no-cache',
               },
-            ]);
+            );
 
             return { data: { user: null } };
           }),
@@ -151,6 +171,11 @@ describe('web auth proxy', () => {
       '',
       expect.objectContaining({ maxAge: 0, path: '/' }),
     );
+    expect(result.headers.get('cache-control')).toBe(
+      'private, no-cache, no-store, must-revalidate, max-age=0',
+    );
+    expect(result.headers.get('expires')).toBe('0');
+    expect(result.headers.get('pragma')).toBe('no-cache');
   });
 
   it('redirects unauthenticated user from episode routes to /login', async () => {

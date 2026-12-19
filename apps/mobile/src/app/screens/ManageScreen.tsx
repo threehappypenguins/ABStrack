@@ -614,7 +614,7 @@ function StandaloneHealthMarkersManageList({
       keyExtractor={(item) => item.id}
       keyboardShouldPersistTaps="handled"
       contentContainerStyle={{ paddingBottom: 24, gap: 12 }}
-      ListHeaderComponent={refreshFailureBanner}
+      ListHeaderComponent={refreshFailureBanner ?? undefined}
       refreshControl={
         <RefreshControl
           refreshing={syncPullRefreshing}
@@ -680,7 +680,7 @@ function StandaloneHealthMarkersManageList({
       ListFooterComponent={
         loadingMore ? (
           <Text className={`py-3 text-sm ${nw.textMuted}`}>Loading more…</Text>
-        ) : null
+        ) : undefined
       }
     />
   );
@@ -935,7 +935,7 @@ function StandaloneFoodDiaryManageList({
       keyExtractor={(item) => item.id}
       keyboardShouldPersistTaps="handled"
       contentContainerStyle={{ paddingBottom: 24, gap: 12 }}
-      ListHeaderComponent={refreshFailureBanner}
+      ListHeaderComponent={refreshFailureBanner ?? undefined}
       refreshControl={
         <RefreshControl
           refreshing={foodSyncPullRefreshing}
@@ -998,7 +998,7 @@ function StandaloneFoodDiaryManageList({
       ListFooterComponent={
         loadingMore ? (
           <Text className={`py-3 text-sm ${nw.textMuted}`}>Loading more…</Text>
-        ) : null
+        ) : undefined
       }
     />
   );

@@ -1,4 +1,4 @@
-import { SyncStatus } from '@powersync/common';
+import type { SyncStatus } from '@powersync/common';
 
 import {
   decodeJwtPayloadUnsafeForDiagnostics,
@@ -84,16 +84,18 @@ describe('summarizePowerSyncFetchCredentialsForLog', () => {
 
 describe('summarizePowerSyncSyncStatusForLog', () => {
   it('omits error stacks from the summary', () => {
-    const status = new SyncStatus({
+    const status = {
       connected: true,
       connecting: false,
       hasSynced: false,
-      dataFlow: {
-        downloading: false,
-        uploading: false,
-        downloadError: new Error('ws failed'),
-      },
-    });
+      downloading: false,
+      uploading: false,
+      downloadError: new Error('ws failed'),
+      uploadError: undefined,
+      lastSyncedAt: undefined,
+      priorityStatusEntries: undefined,
+      getMessage: () => 'SyncStatus',
+    } as unknown as SyncStatus;
     const line = JSON.stringify(summarizePowerSyncSyncStatusForLog(status));
     expect(line).toContain('ws failed');
     expect(line).not.toContain('at ');

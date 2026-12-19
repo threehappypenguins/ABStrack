@@ -1,15 +1,32 @@
 packages:
   - 'packages/*'
   - 'apps/*'
+
 autoInstallPeers: true
-ignoredBuiltDependencies:
-  - 'detox'
-  - 'dtrace-provider'
-  - 'less'
-  - 'unrs-resolver'
-onlyBuiltDependencies:
-  - '@parcel/watcher'
-  - '@swc/core'
-  - 'esbuild'
-  - 'nx'
-  - 'sharp'
+
+# Metro needs a single public `@powersync/common` tree.
+publicHoistPattern:
+  - '@powersync/*'
+
+overrides:
+  '@types/react': ~19.3.0
+  '@types/react-dom': ~19.3.0
+  '@powersync/common': 2.5.1
+  # Keep the a11y plugins on ESLint 10 even though their published peer ranges
+  # still stop at ESLint 9 (react-native-a11y still lists ESLint 8).
+  'eslint-plugin-jsx-a11y>eslint:peer': '^3 || ^4 || ^5 || ^6 || ^7 || ^8 || ^9 || ^10'
+  'eslint-plugin-react>eslint:peer': '^3 || ^4 || ^5 || ^6 || ^7 || ^8 || ^9.7 || ^10'
+  'eslint-plugin-react-native-a11y>eslint:peer': '^3 || ^4 || ^5 || ^6 || ^7 || ^8 || ^9 || ^10'
+  'eslint-plugin-import>eslint:peer': '^2 || ^3 || ^4 || ^5 || ^6 || ^7.2.0 || ^8 || ^9 || ^10'
+
+# Replaces pnpm 10 onlyBuiltDependencies / ignoredBuiltDependencies.
+allowBuilds:
+  '@parcel/watcher': true
+  '@swc/core': true
+  esbuild: true
+  nx: true
+  sharp: true
+  detox: false
+  dtrace-provider: false
+  less: false
+  unrs-resolver: false

@@ -26,7 +26,7 @@ module.exports = {
    * executes raw `import` and throws. Keep them in the same allowlist as `.pnpm` / Expo packages.
    */
   transformIgnorePatterns: [
-    '/node_modules/(?!(.pnpm|@noble|react-native|@react-native|@react-native-community|expo|@expo|@expo-google-fonts|react-navigation|@react-navigation|@sentry/react-native|native-base))',
+    '/node_modules/(?!(.pnpm|@noble|@powersync|react-native|@react-native|@react-native-community|expo|@expo|@expo-google-fonts|react-navigation|@react-navigation|@sentry/react-native|native-base))',
     '/node_modules/react-native-reanimated/plugin/',
   ],
   displayName: '@abstrack/mobile',
@@ -35,7 +35,7 @@ module.exports = {
     ...(jestExpo.setupFiles ?? []),
     '<rootDir>/src/jest-image-loader-turbo-mock.js',
   ],
-  moduleFileExtensions: ['ts', 'js', 'html', 'tsx', 'jsx'],
+  moduleFileExtensions: ['ts', 'js', 'mjs', 'cjs', 'html', 'tsx', 'jsx'],
   setupFilesAfterEnv: [
     '<rootDir>/src/jest-rn-animation-setup.ts',
     '<rootDir>/src/test-setup.ts',
@@ -45,7 +45,7 @@ module.exports = {
     '\\.css$': '<rootDir>/jest.css-mock.js',
   },
   transform: {
-    '\\.[jt]sx?$': [
+    '\\.[cm]?[jt]sx?$': [
       'babel-jest',
       {
         configFile: __dirname + '/.babelrc.js',

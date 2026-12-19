@@ -22,7 +22,7 @@ Path constant: `ABSTRACK_POWERSYNC_SYNC_RULES_PACKAGE_PATH` (`packages/powersync
 The Expo app wires schema, encryption, and connectors in `apps/mobile/src/lib/powersync/`:
 
 1. **`abstrackPowerSyncSchema`** — table definitions next to the SDK (see `abstrack-app-schema.ts`).
-2. **`createEncryptedAbstrackPowerSyncDatabase`** — `@powersync/op-sqlite` `OPSqliteOpenFactory` + SQLCipher (`op-sqlite.sqlcipher` in `apps/mobile/package.json` and monorepo root `package.json`).
+2. **`createEncryptedAbstrackPowerSyncDatabase`** — bundled OP-SQLite adapter (`database.sqliteOptions.encryptionKey`) + SQLCipher (`op-sqlite.sqlcipher` in `apps/mobile/package.json` and monorepo root `package.json`). `@op-engineering/op-sqlite` stays a direct dependency for autolinking.
 3. **`createSupabaseJwtPowerSyncConnector`** — pass `powerSyncUrl` (e.g. `EXPO_PUBLIC_POWERSYNC_URL` from env); `fetchCredentials` uses that endpoint and the Supabase session access token; configure PowerSync to trust Supabase JWTs.
 
 Typical sequence: `await db.init()`, then `await db.connect(connector)`, then `await db.waitForFirstSync()`.
@@ -30,6 +30,17 @@ Typical sequence: `await db.init()`, then `await db.connect(connector)`, then `a
 **Mobile app (Expo):** `PowerSyncSessionBridge` in `apps/mobile/src/app/App.tsx` runs this sequence when `EXPO_PUBLIC_POWERSYNC_URL` is set and the user is signed in. After first sync, **Home** (active episode CTA) and **Manage → Episodes** can read replicated `episodes` from SQLite when Supabase requests fail (offline). See `apps/mobile/src/lib/powersync/README.md` for lifecycle, SQLCipher key notes, and what remains network-only.
 
 **Writes:** Mutating PHI still hits Supabase with RLS for paths that are not wired through PowerSync. On mobile, `createSupabaseJwtPowerSyncConnector` **does** upload queued local CRUD on replicated tables to PostgREST (same user JWT / RLS) after sync — coverage is **partial** (episode flows where the offline-first gateway is used; many preset/template and other flows remain network-only). See **`apps/mobile/src/lib/powersync/README.md`** (“Writes (partial)”) and `apps/mobile/src/lib/powersync/supabase-jwt-connector.ts`.
+
+## Local Docker
+
+For laptop development, start local Supabase, then local PowerSync:
+
+```bash
+pnpm dlx supabase start
+pnpm powersync:start
+```
+
+That Compose stack lives in [`docker/powersync/`](../../docker/powersync/). It replicates from local Postgres, loads [`sync-rules.yaml`](./sync-rules.yaml), and serves `http://127.0.0.1:8080`. Point `EXPO_PUBLIC_POWERSYNC_URL` at that URL. Full steps: **[docs/DEV_SETUP.md → Local Docker](../../docs/DEV_SETUP.md#4-local-docker-supabase-and-powersync)**.
 
 ## Validate or deploy sync rules (CLI)
 

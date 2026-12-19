@@ -1,5 +1,11 @@
 import React, { useRef } from 'react';
-import { Pressable, Text, TextInput, View } from 'react-native';
+import {
+  Pressable,
+  Text,
+  TextInput,
+  View,
+  type TextInputInstance,
+} from 'react-native';
 import { ScreenShell } from './ScreenShell';
 import { nw } from '../theme/app-nativewind-classes';
 
@@ -46,7 +52,7 @@ export function AuthForm({
   onAlternateAction,
   onTertiaryAction,
 }: AuthFormProps) {
-  const passwordInputRef = useRef<TextInput>(null);
+  const passwordInputRef = useRef<TextInputInstance>(null);
   const primaryDisabled = loading || Boolean(submitDisabled);
   const handleSubmit = () => {
     if (primaryDisabled) {

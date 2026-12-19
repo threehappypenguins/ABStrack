@@ -34,12 +34,16 @@ on:
       - main
     paths:
       - 'supabase/migrations/**'
+      - 'packages/supabase/src/lib/database.types.ts'
+      - 'tools/scripts/compare-database-types.sh'
       - '.github/workflows/supabase-migrations.yml'
   pull_request:
     branches:
       - main
     paths:
       - 'supabase/migrations/**'
+      - 'packages/supabase/src/lib/database.types.ts'
+      - 'tools/scripts/compare-database-types.sh'
       - '.github/workflows/supabase-migrations.yml'
   issue_comment:
     types: [created]
@@ -47,7 +51,7 @@ on:
 
 # Pin CLI for reproducible db push / dry-run; bump when you intentionally adopt a new CLI.
 env:
-  SUPABASE_CLI_VERSION: 2.84.4
+  SUPABASE_CLI_VERSION: 3.7.0
   # Commit status context — keep stable; branch protection may require this name.
   INFRA_STATUS_CONTEXT: infra / supabase-dry-run
 
@@ -147,6 +151,8 @@ jobs:
             });
             const paths = [
               'supabase/migrations/',
+              'packages/supabase/src/lib/database.types.ts',
+              'tools/scripts/compare-database-types.sh',
               '.github/workflows/supabase-migrations.yml',
             ];
             const changed = (comparison.files || []).some((f) =>
@@ -190,7 +196,7 @@ jobs:
           repository: ${{ steps.pr.outputs.repo }}
           ref: ${{ steps.pr.outputs.sha }}
 
-      - uses: supabase/setup-cli@v2
+      - uses: supabase/setup-cli@v3
         if: steps.gate.outputs.run == 'true'
         with:
           version: ${{ env.SUPABASE_CLI_VERSION }}
@@ -201,7 +207,7 @@ jobs:
 
       - name: Dry-run migrations
         if: steps.gate.outputs.run == 'true'
-        run: supabase db push --dry-run --yes
+        run: supabase db push --dry-run --yes --remote
 
       - name: Set commit status (final)
         if: always() && steps.pr.outputs.sha != ''
@@ -244,7 +250,7 @@ jobs:
 
       - uses: pnpm/action-setup@v6
         with:
-          version: 10.33.0
+          version: 12.30.1
           run_install: false
 
       - uses: actions/setup-node@v6
@@ -254,7 +260,7 @@ jobs:
 
       - run: pnpm install --frozen-lockfile
 
-      - uses: supabase/setup-cli@v2
+      - uses: supabase/setup-cli@v3
         with:
           version: ${{ env.SUPABASE_CLI_VERSION }}
 
@@ -262,27 +268,22 @@ jobs:
         run: supabase link --project-ref "$SUPABASE_PROJECT_ID"
 
       - name: Push migrations to Supabase
-        run: supabase db push --yes
+        run: supabase db push --yes --remote
 
       - name: Verify Database types match linked project (no auto-commit)
         run: |
           set -euo pipefail
-          TYPES_PRETTIER="$GITHUB_WORKSPACE/prettier.database-types.json"
-          awk '/^export type Json/{flag=1} flag' packages/supabase/src/lib/database.types.ts > /tmp/db-types.committed.ts
-          supabase gen types typescript --linked --schema public > /tmp/db-types.generated.ts
-          pnpm exec prettier --config "$TYPES_PRETTIER" --write /tmp/db-types.committed.ts /tmp/db-types.generated.ts
-          # Cloud vs local/self-hosted gen types may disagree on this metadata block; strip it
-          # before comparing (same as supabase-db-types-pr.yml).
-          perl -0pi -e 's/^  \/\/ Allows to automatically instantiate createClient with right options\n  \/\/ instead of createClient<Database, \{ PostgrestVersion: '\''XX'\'' \}>\(URL, KEY\)\n  __InternalSupabase: \{\n    PostgrestVersion: "14\.1"\n  \}\n//ms' /tmp/db-types.committed.ts /tmp/db-types.generated.ts
-          perl -0pi -e 's/\n+\z/\n/' /tmp/db-types.committed.ts /tmp/db-types.generated.ts
-          if diff -q /tmp/db-types.committed.ts /tmp/db-types.generated.ts >/dev/null; then
+          GENERATED="$RUNNER_TEMP/db-types.generated.ts"
+          supabase gen types typescript --schema public --remote > "$GENERATED"
+          if bash tools/scripts/compare-database-types.sh \
+            packages/supabase/src/lib/database.types.ts \
+            "$GENERATED"; then
             echo "Database types match linked project."
             exit 0
           fi
           echo "::error::packages/supabase/src/lib/database.types.ts does not match the linked Supabase project after db push."
-          echo "Regenerate: pnpm dlx supabase gen types typescript --linked --schema public > packages/supabase/src/lib/database.types.ts"
+          echo "Regenerate: pnpm dlx supabase gen types typescript --schema public --remote > packages/supabase/src/lib/database.types.ts"
           echo "Then: pnpm exec prettier --write packages/supabase/src/lib/database.types.ts"
-          diff -u /tmp/db-types.committed.ts /tmp/db-types.generated.ts || true
           exit 1
 
   # --- Production: self-hosted Supabase, reached over Tailscale, pushed via db-url ---
@@ -306,7 +307,7 @@ jobs:
 
       - uses: pnpm/action-setup@v6
         with:
-          version: 10.33.0
+          version: 12.30.1
           run_install: false
 
       - uses: actions/setup-node@v6
@@ -316,7 +317,7 @@ jobs:
 
       - run: pnpm install --frozen-lockfile
 
-      - uses: supabase/setup-cli@v2
+      - uses: supabase/setup-cli@v3
         with:
           version: ${{ env.SUPABASE_CLI_VERSION }}
 
@@ -333,25 +334,20 @@ jobs:
       # `db push` tracks migration history in the target database itself, so pushing
       # straight at a connection string works the same way linking would.
       - name: Push migrations to Supabase
-        run: supabase db push --db-url "$PROD_DB_URL" --yes
+        run: supabase db push --yes --remote="$PROD_DB_URL"
 
       - name: Verify Database types match production database (no auto-commit)
         run: |
           set -euo pipefail
-          TYPES_PRETTIER="$GITHUB_WORKSPACE/prettier.database-types.json"
-          awk '/^export type Json/{flag=1} flag' packages/supabase/src/lib/database.types.ts > /tmp/db-types.committed.ts
-          PGSSLMODE=disable supabase gen types typescript --db-url "$PROD_DB_URL" --schema public > /tmp/db-types.generated.ts
-          pnpm exec prettier --config "$TYPES_PRETTIER" --write /tmp/db-types.committed.ts /tmp/db-types.generated.ts
-          # Self-hosted gen types omits __InternalSupabase; committed file (from Cloud) often has it.
-          # Strip before comparing — same as supabase-db-types-pr.yml / deploy-dev.
-          perl -0pi -e 's/^  \/\/ Allows to automatically instantiate createClient with right options\n  \/\/ instead of createClient<Database, \{ PostgrestVersion: '\''XX'\'' \}>\(URL, KEY\)\n  __InternalSupabase: \{\n    PostgrestVersion: "14\.1"\n  \}\n//ms' /tmp/db-types.committed.ts /tmp/db-types.generated.ts
-          perl -0pi -e 's/\n+\z/\n/' /tmp/db-types.committed.ts /tmp/db-types.generated.ts
-          if diff -q /tmp/db-types.committed.ts /tmp/db-types.generated.ts >/dev/null; then
+          GENERATED="$RUNNER_TEMP/db-types.generated.ts"
+          PGSSLMODE=disable supabase gen types typescript --schema public --remote="$PROD_DB_URL" > "$GENERATED"
+          if bash tools/scripts/compare-database-types.sh \
+            packages/supabase/src/lib/database.types.ts \
+            "$GENERATED"; then
             echo "Database types match production database."
             exit 0
           fi
           echo "::error::packages/supabase/src/lib/database.types.ts does not match the production database after db push."
-          echo "Regenerate: pnpm dlx supabase gen types typescript --db-url <PROD_DB_URL> --schema public > packages/supabase/src/lib/database.types.ts"
+          echo "Regenerate: pnpm dlx supabase gen types typescript --schema public --remote=<PROD_DB_URL> > packages/supabase/src/lib/database.types.ts"
           echo "Then: pnpm exec prettier --write packages/supabase/src/lib/database.types.ts"
-          diff -u /tmp/db-types.committed.ts /tmp/db-types.generated.ts || true
           exit 1

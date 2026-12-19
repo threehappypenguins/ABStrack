@@ -111,7 +111,7 @@ jest.mock('expo-file-system', () => {
       }
     }
 
-    write(data: Uint8Array): void {
+    async write(data: Uint8Array): Promise<void> {
       store.set(this.key, new Uint8Array(data));
     }
 
@@ -184,6 +184,14 @@ jest.mock('expo-video', () => {
         accessibilityLabel: props.accessibilityLabel ?? 'Mock video view',
       }),
     useVideoPlayer: jest.fn(() => ({})),
+    createVideoPlayer: jest.fn(() => ({
+      status: 'readyToPlay',
+      generateThumbnailsAsync: jest.fn(async () => [
+        { width: 640, height: 480 },
+      ]),
+      addListener: jest.fn(() => ({ remove: jest.fn() })),
+      release: jest.fn(),
+    })),
   };
 });
 

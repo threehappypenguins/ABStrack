@@ -1,6 +1,5 @@
 //@ts-check
 const path = require('path');
-const { composePlugins, withNx } = require('@nx/next');
 const {
   buildUserWebCspDirectives,
   normalizeCspHeaderValue,
@@ -69,13 +68,12 @@ const userWebCspHeaders = cspEnforce
       },
     ];
 
-/**
- * @type {import('@nx/next/plugins/with-nx').WithNxOptions}
- **/
+/** @type {import('next').NextConfig} */
 const nextConfig = {
-  // Use this to set Nx-specific options
-  // See: https://nx.dev/recipes/next/next-config-setup
-  nx: {},
+  agentRules: false,
+  experimental: {
+    agentUpgrade: false,
+  },
   // Transpile workspace packages. `@abstrack/types` must match TS `customConditions: @abstrack/source`
   // so the dev server does not bundle a stale `packages/types/dist` (see webpack alias below).
   transpilePackages: [
@@ -90,6 +88,14 @@ const nextConfig = {
     const supabaseSrc = path.join(__dirname, '../../packages/supabase/src');
     const uiSrc = path.join(__dirname, '../../packages/ui/src');
     const uiWebSrc = path.join(__dirname, '../../packages/ui-web/src');
+    // Workspace packages import TypeScript sources with `.js` specifiers.
+    config.resolve.extensionAlias = {
+      ...config.resolve.extensionAlias,
+      '.js': ['.ts', '.tsx', '.js', '.jsx'],
+      '.mjs': ['.mts', '.mjs'],
+      '.cjs': ['.cts', '.cjs'],
+      '.jsx': ['.tsx', '.jsx'],
+    };
     config.resolve.alias = {
       ...config.resolve.alias,
       'react-native$': 'react-native-web',
@@ -124,9 +130,4 @@ const nextConfig = {
   },
 };
 
-const plugins = [
-  // Add more Next.js plugins to this list if needed.
-  withNx,
-];
-
-module.exports = composePlugins(...plugins)(nextConfig);
+module.exports = nextConfig;

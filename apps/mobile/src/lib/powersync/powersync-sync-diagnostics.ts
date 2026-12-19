@@ -140,28 +140,22 @@ export function summarizePowerSyncFetchCredentialsForLog(
  * Serializes {@link SyncStatus} for logs: connection flags, `hasSynced`, flow flags, and error **messages**
  * (stacks omitted).
  *
- * @param status - Current PowerSync status from {@link AbstractPowerSyncDatabase#currentStatus}.
+ * @param status - Current PowerSync status from {@link CommonPowerSyncDatabase#currentStatus}.
  */
 export function summarizePowerSyncSyncStatusForLog(
   status: SyncStatus,
 ): Record<string, unknown> {
-  const json = status.toJSON();
-  const df = json.dataFlow;
   return {
     message: status.getMessage(),
-    connected: json.connected,
-    connecting: json.connecting,
-    hasSynced: json.hasSynced,
-    lastSyncedAt:
-      json.lastSyncedAt instanceof Date
-        ? json.lastSyncedAt.toISOString()
-        : json.lastSyncedAt,
-    downloading: df?.downloading,
-    uploading: df?.uploading,
-    downloadError: stripErrorStack(df?.downloadError),
-    uploadError: stripErrorStack(df?.uploadError),
-    priorityStatusEntries: json.priorityStatusEntries,
-    clientImplementation: status.clientImplementation,
+    connected: status.connected,
+    connecting: status.connecting,
+    hasSynced: status.hasSynced,
+    lastSyncedAt: status.lastSyncedAt?.toISOString(),
+    downloading: status.downloading,
+    uploading: status.uploading,
+    downloadError: stripErrorStack(status.downloadError),
+    uploadError: stripErrorStack(status.uploadError),
+    priorityStatusEntries: status.priorityStatusEntries,
   };
 }
 
@@ -191,7 +185,7 @@ export function wrapPowerSyncBackendConnectorWithFetchDiagnostics(
 /**
  * Registers a `statusChanged` listener that logs **deduped** {@link summarizePowerSyncSyncStatusForLog} payloads.
  *
- * @param db - PowerSync database (must extend {@link AbstractPowerSyncDatabase}).
+ * @param db - PowerSync database (must implement {@link CommonPowerSyncDatabase}).
  * @param onSummary - Receives JSON-stringified status summary when it changes.
  * @returns Dispose function to unregister the listener.
  */

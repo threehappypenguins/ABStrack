@@ -10,7 +10,7 @@ import React, {
   useState,
 } from 'react';
 import { AppState } from 'react-native';
-import type { AbstractPowerSyncDatabase } from '@powersync/common';
+import type { CommonPowerSyncDatabase } from '@powersync/common';
 import { PowerSyncContext } from '@powersync/react';
 import type {
   PowerSyncBackendConnector,
@@ -585,12 +585,11 @@ export function PowerSyncSessionBridge({
     }
     return db.registerListener({
       statusChanged: (status) => {
-        const df = status.dataFlowStatus;
         const transportOk =
           status.connected &&
           !status.connecting &&
-          !df?.uploadError &&
-          !df?.downloadError;
+          !status.uploadError &&
+          !status.downloadError;
         const firstSyncTrusted = transportOk && status.hasSynced === true;
         if (firstSyncTrusted) {
           const userIdAtTrusted = sessionRef.current?.user?.id ?? null;
@@ -708,7 +707,7 @@ export function PowerSyncSessionBridge({
           } catch (clearError) {
             throw new Error(
               'PowerSync local replica reset failed after encrypted-file/key mismatch.',
-              { cause: { initError, clearError } },
+              { cause: clearError },
             );
           }
           await db.init();
@@ -1152,7 +1151,7 @@ export function PowerSyncSessionBridge({
   // PowerSync typings omit `null`, but hooks treat a missing DB like "not configured" at runtime.
   return (
     <PowerSyncContext.Provider
-      value={db as unknown as AbstractPowerSyncDatabase}
+      value={db as unknown as CommonPowerSyncDatabase}
     >
       <PowerSyncBridgeContext.Provider value={bridgeValue}>
         <PowerSyncManualResyncContext.Provider value={manualResyncContextValue}>

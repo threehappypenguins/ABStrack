@@ -47,7 +47,7 @@ on:
   workflow_dispatch:
 
 env:
-  SUPABASE_CLI_VERSION: 2.84.4
+  SUPABASE_CLI_VERSION: 3.7.0
   INFRA_STATUS_CONTEXT: infra / edge-functions
 
 permissions:
@@ -194,7 +194,7 @@ jobs:
           repository: ${{ steps.pr.outputs.repo }}
           ref: ${{ steps.pr.outputs.sha }}
 
-      - uses: supabase/setup-cli@v2
+      - uses: supabase/setup-cli@v3
         if: steps.gate.outputs.run == 'true'
         with:
           version: ${{ env.SUPABASE_CLI_VERSION }}
@@ -204,7 +204,7 @@ jobs:
         if: steps.gate.outputs.run == 'true'
         run: |
           set -euo pipefail
-          supabase functions list --project-ref "$SUPABASE_PROJECT_ID"
+          supabase functions list --remote="$SUPABASE_PROJECT_ID"
           echo '::notice title=Edge Functions::Cloud list OK. Merge to dev will run supabase functions deploy. Merge to main will rsync to self-hosted volumes/functions.'
 
       - name: Set commit status (final)
@@ -243,7 +243,7 @@ jobs:
     steps:
       - uses: actions/checkout@v6
 
-      - uses: supabase/setup-cli@v2
+      - uses: supabase/setup-cli@v3
         with:
           version: ${{ env.SUPABASE_CLI_VERSION }}
 
@@ -253,8 +253,9 @@ jobs:
           # --use-api: bundle on Supabase (no Docker on the runner).
           # verify_jwt per-function comes from supabase/config.toml.
           supabase functions deploy \
-            --project-ref "$SUPABASE_PROJECT_ID" \
-            --use-api
+            --use-api \
+            --yes \
+            --remote="$SUPABASE_PROJECT_ID"
 
   # --- Production: self-hosted Docker volumes over Tailscale ---
   deploy-prod:

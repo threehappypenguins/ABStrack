@@ -5,6 +5,16 @@ jest.mock('@abstrack/supabase/server', () => ({
   createSupabaseServerClient: jest.fn(),
 }));
 
+function mockResponseHeaders() {
+  const store = new Map<string, string>();
+  return {
+    set: jest.fn((key: string, value: string) => {
+      store.set(key.toLowerCase(), value);
+    }),
+    get: jest.fn((key: string) => store.get(key.toLowerCase()) ?? null),
+  };
+}
+
 jest.mock('next/server', () => ({
   __esModule: true,
   NextResponse: {
@@ -16,6 +26,7 @@ jest.mock('next/server', () => ({
       }> = [];
       return {
         type: 'next',
+        headers: mockResponseHeaders(),
         cookies: {
           set: jest.fn(
             (
@@ -39,6 +50,7 @@ jest.mock('next/server', () => ({
       return {
         type: 'redirect',
         location: url.toString(),
+        headers: mockResponseHeaders(),
         cookies: {
           set: jest.fn(
             (
@@ -116,6 +128,47 @@ describe('practitioner proxy', () => {
   });
 
   it('redirects signed-out root to /login', async () => {
+    let cookieMethods:
+      | {
+          getAll: () => Array<{ name: string; value: string }>;
+          setAll?: (
+            cookiesToSet: Array<{
+              name: string;
+              value: string;
+              options?: Record<string, unknown>;
+            }>,
+            headers?: Record<string, string>,
+          ) => void;
+        }
+      | undefined;
+
+    createServerClientMock.mockImplementation((methods) => {
+      cookieMethods = methods;
+      return {
+        auth: {
+          getUser: jest.fn(async () => {
+            cookieMethods?.setAll?.(
+              [
+                {
+                  name: 'sb-refresh-token',
+                  value: '',
+                  options: { maxAge: 0, path: '/' },
+                },
+              ],
+              {
+                'Cache-Control':
+                  'private, no-cache, no-store, must-revalidate, max-age=0',
+                Expires: '0',
+                Pragma: 'no-cache',
+              },
+            );
+
+            return { data: { user: null }, error: null };
+          }),
+        },
+      } as unknown as ServerClient;
+    });
+
     const result = await proxy(makeRequest('/'));
 
     expect(result).toEqual(
@@ -124,6 +177,16 @@ describe('practitioner proxy', () => {
         location: 'https://practitioner.example.com/login',
       }),
     );
+    expect(result.cookies.set).toHaveBeenCalledWith(
+      'sb-refresh-token',
+      '',
+      expect.objectContaining({ maxAge: 0, path: '/' }),
+    );
+    expect(result.headers.get('cache-control')).toBe(
+      'private, no-cache, no-store, must-revalidate, max-age=0',
+    );
+    expect(result.headers.get('expires')).toBe('0');
+    expect(result.headers.get('pragma')).toBe('no-cache');
   });
 
   it('redirects signed-in root to /patients', async () => {

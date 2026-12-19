@@ -172,7 +172,7 @@ describe.skipIf(!episodeFoundationReady)(
       }
     }, 120_000);
 
-    describe.sequential('owner session — create / read', () => {
+    describe('owner session — create / read', { concurrent: false }, () => {
       let symptomPresetId: string;
       let healthMarkerPresetId: string;
       let presetHealthMarkerLineId: string;

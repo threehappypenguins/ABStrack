@@ -55,7 +55,9 @@ function requirePublishableKeyForFunctionsGateway(): string {
       err instanceof Error &&
       err.message.startsWith('Missing Supabase publishable key')
     ) {
-      throw new Error(MISSING_SUPABASE_PUBLISHABLE_KEY_FOR_PRACTITIONER_API);
+      throw new Error(MISSING_SUPABASE_PUBLISHABLE_KEY_FOR_PRACTITIONER_API, {
+        cause: err,
+      });
     }
     throw err;
   }

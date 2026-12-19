@@ -20,6 +20,7 @@ on:
     paths:
       - 'supabase/migrations/**'
       - 'packages/supabase/src/lib/database.types.ts'
+      - 'tools/scripts/compare-database-types.sh'
       - '.github/workflows/supabase-db-types-pr.yml'
 
 permissions:
@@ -46,7 +47,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 25
     env:
-      SUPABASE_CLI_VERSION: 2.84.4
+      SUPABASE_CLI_VERSION: 3.7.0
     steps:
       - name: Verify commenter has write access
         if: github.event_name == 'issue_comment'
@@ -119,6 +120,7 @@ jobs:
               const prefixes = [
                 'supabase/migrations/',
                 'packages/supabase/src/lib/database.types.ts',
+                'tools/scripts/compare-database-types.sh',
                 '.github/workflows/supabase-db-types-pr.yml',
               ];
               const changed = (comparison.files || []).some((f) =>
@@ -163,7 +165,7 @@ jobs:
       - uses: pnpm/action-setup@v6
         if: steps.gate.outputs.run == 'true'
         with:
-          version: 10.33.0
+          version: 12.30.1
           run_install: false
 
       - uses: actions/setup-node@v6
@@ -175,7 +177,7 @@ jobs:
       - run: pnpm install --frozen-lockfile
         if: steps.gate.outputs.run == 'true'
 
-      - uses: supabase/setup-cli@v2
+      - uses: supabase/setup-cli@v3
         if: steps.gate.outputs.run == 'true'
         with:
           version: ${{ env.SUPABASE_CLI_VERSION }}
@@ -190,13 +192,11 @@ jobs:
         if: steps.gate.outputs.run == 'true'
         run: |
           set -euo pipefail
-          TYPES_PRETTIER="$GITHUB_WORKSPACE/prettier.database-types.json"
-          awk '/^export type Json/{flag=1} flag' packages/supabase/src/lib/database.types.ts > /tmp/db-types.committed.ts
-          supabase gen types typescript --local --schema public > /tmp/db-types.generated.ts
-          pnpm exec prettier --config "$TYPES_PRETTIER" --write /tmp/db-types.committed.ts /tmp/db-types.generated.ts
-          perl -0pi -e 's/^  \/\/ Allows to automatically instantiate createClient with right options\n  \/\/ instead of createClient<Database, \{ PostgrestVersion: '\''XX'\'' \}>\(URL, KEY\)\n  __InternalSupabase: \{\n    PostgrestVersion: "14\.1"\n  \}\n//ms' /tmp/db-types.committed.ts /tmp/db-types.generated.ts
-          perl -0pi -e 's/\n+\z/\n/' /tmp/db-types.committed.ts /tmp/db-types.generated.ts
-          diff -u /tmp/db-types.committed.ts /tmp/db-types.generated.ts
+          GENERATED="$RUNNER_TEMP/db-types.generated.ts"
+          supabase gen types typescript --schema public > "$GENERATED"
+          bash tools/scripts/compare-database-types.sh \
+            packages/supabase/src/lib/database.types.ts \
+            "$GENERATED"
 
       - name: Set commit status (final)
         if: always() && steps.pr.outputs.sha != ''

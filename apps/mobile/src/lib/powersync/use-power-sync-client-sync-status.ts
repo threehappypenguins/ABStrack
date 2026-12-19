@@ -19,14 +19,13 @@ export type PowerSyncClientSyncStatusSnapshot = {
 };
 
 function mapSyncStatus(status: SyncStatus): PowerSyncClientSyncStatusSnapshot {
-  const df = status.dataFlowStatus;
   return {
     connected: status.connected,
     connecting: status.connecting,
-    uploading: Boolean(df?.uploading),
-    downloading: Boolean(df?.downloading),
-    uploadError: df?.uploadError,
-    downloadError: df?.downloadError,
+    uploading: Boolean(status.uploading),
+    downloading: Boolean(status.downloading),
+    uploadError: status.uploadError,
+    downloadError: status.downloadError,
     lastSyncedAt: status.lastSyncedAt,
     hasSynced: status.hasSynced,
     statusMessage: status.getMessage(),
