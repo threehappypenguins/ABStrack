@@ -56,7 +56,7 @@ Use this when you add or change **`supabase/migrations/*.sql`** and want **`data
 
    The redirect overwrites the whole file. If you keep the docblock above `export type Json`, paste it back from the previous commit or merge only the generated body. CI compares from `export type Json` downward, so the header does not need to match the CLI output.
 
-   **Prettier for this file:** `.prettierrc.cjs` overrides **`packages/supabase/src/lib/database.types.ts`** only, using options from **`prettier.database-types.json`** (`semi: false`, `singleQuote: false`) so formatting matches `supabase gen types`. GitHub Actions uses that same JSON with `--config` when formatting temp files for the diff.
+   **Prettier for this file:** `.prettierrc.cjs` overrides **`packages/supabase/src/lib/database.types.ts`** only, using options from **`prettier.database-types.json`** (`semi: false`, `singleQuote: false`) so formatting matches `supabase gen types`. GitHub Actions formats compare files with [`tools/scripts/compare-database-types.sh`](../tools/scripts/compare-database-types.sh), which uses that same JSON with `--config`.
 
    **Do not “fix” the generated file by hand** (for example removing `Insert`/`Update` fields for `GENERATED` columns or adding comments inside the `Database` type). The types check compares your committed file to **`supabase gen types typescript`** against the local stack; manual edits that do not match the CLI will fail CI. Use wrapper types in application code when you need stricter insert/update shapes (see `packages/supabase/src/lib/health-markers-db-write-types.ts` for `health_markers`).
 

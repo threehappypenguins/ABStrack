@@ -3,6 +3,7 @@
 # compiled output
 dist
 tmp
+.ci-db-types.*
 out-tsc
 
 # TypeScript incremental build caches (noisy; do not commit)

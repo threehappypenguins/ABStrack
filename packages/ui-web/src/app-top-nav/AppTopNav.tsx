@@ -115,10 +115,10 @@ export function AppTopNav({
             aria-label={sidebarTriggerAriaLabel}
           />
         ) : null}
+        {/* Accessible name comes from the visible wordmark and tagline (WCAG 2.5.3). */}
         <BrandLink
           href={brandHref}
           className="flex min-w-0 shrink-0 items-center gap-2.5 rounded-lg outline-none ring-offset-2 ring-offset-app-bg transition hover:text-app-primary focus-visible:ring-2 focus-visible:ring-app-ring"
-          aria-label={`ABStrack ${tagline}`}
         >
           <img
             src={logoSrc}
