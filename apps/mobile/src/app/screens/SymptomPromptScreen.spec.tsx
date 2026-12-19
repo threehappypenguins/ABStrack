@@ -1,5 +1,5 @@
 import type { ForwardedRef } from 'react';
-import { Alert } from 'react-native';
+import { Alert, Image } from 'react-native';
 import { act, fireEvent, render, waitFor } from '@testing-library/react-native';
 import { CommonActions, DefaultTheme } from '@react-navigation/native';
 import { useNavigation, useRoute } from '@react-navigation/native';
@@ -25,6 +25,7 @@ import {
 import { useAppTheme } from '../theme/AppThemeContext';
 import { lightAppColors } from '../theme/app-colors';
 import { SymptomPromptScreen } from './SymptomPromptScreen';
+import { ImageManipulator } from 'expo-image-manipulator';
 import * as ImagePicker from 'expo-image-picker';
 
 const mockRecordAsync = jest.fn();
@@ -991,6 +992,71 @@ describe('SymptomPromptScreen', () => {
         }),
       );
     });
+  });
+
+  test('photo thumbnail falls back to a width cap when image size is unknown', async () => {
+    const getSizeSpy = jest
+      .spyOn(Image, 'getSize')
+      .mockRejectedValue(new Error('size unavailable'));
+    const resize = jest.fn().mockReturnThis();
+    const defaultManipulate = jest
+      .mocked(ImageManipulator.manipulate)
+      .getMockImplementation();
+    jest.mocked(ImageManipulator.manipulate).mockImplementation(() => ({
+      resize,
+      renderAsync: jest.fn(async () => ({
+        saveAsync: jest.fn(async () => ({ uri: 'file:///tmp/thumb.jpg' })),
+      })),
+    }));
+    jest.mocked(listPresetSymptomsForPreset).mockResolvedValue({
+      ok: true,
+      data: [linePhotoOnly],
+    });
+    jest.mocked(uploadConfirmedEpisodeMedia).mockResolvedValue({
+      ok: true,
+      data: {
+        id: 'em-photo-1',
+        user_id: 'test-user-1',
+        episode_id: episodeId,
+        episode_symptom_id: 'es-1',
+        storage_object_key: 'test-user-1/episode-1/photo-xyz.jpg',
+        thumbnail_storage_key: 'test-user-1/episode-1/thumb-p.jpg',
+        media_type: 'photo',
+        duration_seconds: null,
+        upload_completed_at: '2020-01-01T00:00:00Z',
+        created_at: '2020-01-01T00:00:00Z',
+        updated_at: '2020-01-01T00:00:00Z',
+      },
+    });
+
+    try {
+      const screen = render(<SymptomPromptScreen />);
+      await waitFor(() => {
+        expect(screen.getByText('Step 1 of 1')).toBeTruthy();
+      });
+      fireEvent.press(screen.getByLabelText('Take Facial droop photo'));
+      await waitFor(() => {
+        expect(
+          screen.getByLabelText('Capture Facial droop photo'),
+        ).toBeTruthy();
+      });
+      fireEvent.press(screen.getByLabelText('Capture Facial droop photo'));
+      await waitFor(() => {
+        expect(screen.getByLabelText('Use Facial droop photo')).toBeTruthy();
+      });
+      fireEvent.press(screen.getByLabelText('Use Facial droop photo'));
+
+      await waitFor(() => {
+        expect(resize).toHaveBeenCalledWith({ width: 480 });
+      });
+    } finally {
+      getSizeSpy.mockRestore();
+      if (defaultManipulate) {
+        jest
+          .mocked(ImageManipulator.manipulate)
+          .mockImplementation(defaultManipulate);
+      }
+    }
   });
 
   test('Exit symptom flow asks for confirmation before leaving', async () => {

@@ -9,11 +9,7 @@ import React, {
 import { Alert, Image, Pressable, ScrollView, Text, View } from 'react-native';
 import { File as ExpoFile } from 'expo-file-system';
 import { ImageManipulator, SaveFormat } from 'expo-image-manipulator';
-import {
-  createVideoPlayer,
-  type VideoPlayer,
-  type VideoThumbnail,
-} from 'expo-video';
+import { createVideoPlayer, type VideoThumbnail } from 'expo-video';
 import type { RouteProp } from '@react-navigation/native';
 import {
   CommonActions,
@@ -63,6 +59,7 @@ import {
   removePendingEpisodeMediaUploadsForEpisodeSymptomRow,
   shouldQueueEpisodeMediaUploadError,
 } from '../../lib/media/pending-episode-media-upload';
+import { waitForVideoPlayerReady } from '../../lib/media/wait-for-video-player-ready';
 import {
   cancelActiveEpisodeByIdOfflineFirst,
   deleteCurrentPassEpisodeSymptomAnswerOfflineFirst,
@@ -164,48 +161,29 @@ function deleteEpisodeMediaThumbnailTempFileBestEffort(uri: string): void {
 }
 
 /**
- * Waits until a {@link VideoPlayer} created for thumbnail extraction has loaded its asset.
- *
- * @param player - Player created with {@link createVideoPlayer} for a local capture URI.
- */
-async function waitForVideoPlayerReady(player: VideoPlayer): Promise<void> {
-  if (player.status === 'readyToPlay') {
-    return;
-  }
-  if (player.status === 'error') {
-    throw new Error('Video player failed to load for thumbnail generation.');
-  }
-  await new Promise<void>((resolve, reject) => {
-    const subscription = player.addListener('statusChange', ({ status }) => {
-      if (status === 'readyToPlay') {
-        subscription.remove();
-        resolve();
-      } else if (status === 'error') {
-        subscription.remove();
-        reject(new Error('Video player failed to load for thumbnail generation.'));
-      }
-    });
-  });
-}
-
-/**
  * Encodes a photo URI or native video thumbnail as a JPEG, capping the long edge.
  *
  * @param source - Local image URI or {@link VideoThumbnail} native image reference.
- * @param width - Source width in pixels.
- * @param height - Source height in pixels.
+ * @param width - Source width in pixels, or `null` when the size could not be read.
+ * @param height - Source height in pixels, or `null` when the size could not be read.
  * @param maxEdge - Maximum long-edge size in pixels.
  * @returns JPEG bytes for the thumbnail object.
  */
 async function encodeThumbnailJpeg(
   source: string | VideoThumbnail,
-  width: number,
-  height: number,
+  width: number | null,
+  height: number | null,
   maxEdge: number,
 ): Promise<ArrayBuffer> {
   const context = ImageManipulator.manipulate(source);
-  const resize = thumbnailResizeActionForLongEdge(width, height, maxEdge)[0]
-    ?.resize;
+  /**
+   * Unknown size cannot use the long-edge helper: passing `maxEdge` for both dimensions looks
+   * already small and skips resize. Fall back to a width cap, matching the pre-Expo-58 path.
+   */
+  const resize =
+    width === null || height === null
+      ? { width: maxEdge }
+      : thumbnailResizeActionForLongEdge(width, height, maxEdge)[0]?.resize;
   if (resize) {
     context.resize(resize);
   }
@@ -236,8 +214,8 @@ async function buildMobileEpisodeMediaThumbnail(
     const size = await getImagePixelSize(mediaUri);
     return encodeThumbnailJpeg(
       mediaUri,
-      size?.width ?? maxEdge,
-      size?.height ?? maxEdge,
+      size?.width ?? null,
+      size?.height ?? null,
       maxEdge,
     );
   }
