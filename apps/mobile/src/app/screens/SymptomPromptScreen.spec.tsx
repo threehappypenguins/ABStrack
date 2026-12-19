@@ -25,7 +25,10 @@ import {
 import { useAppTheme } from '../theme/AppThemeContext';
 import { lightAppColors } from '../theme/app-colors';
 import { SymptomPromptScreen } from './SymptomPromptScreen';
-import { ImageManipulator } from 'expo-image-manipulator';
+import {
+  ImageManipulator,
+  type ImageManipulatorContext,
+} from 'expo-image-manipulator';
 import * as ImagePicker from 'expo-image-picker';
 
 const mockRecordAsync = jest.fn();
@@ -997,17 +1000,20 @@ describe('SymptomPromptScreen', () => {
   test('photo thumbnail falls back to a width cap when image size is unknown', async () => {
     const getSizeSpy = jest
       .spyOn(Image, 'getSize')
-      .mockRejectedValue(new Error('size unavailable'));
+      .mockImplementation(() => Promise.reject(new Error('size unavailable')));
     const resize = jest.fn().mockReturnThis();
     const defaultManipulate = jest
       .mocked(ImageManipulator.manipulate)
       .getMockImplementation();
-    jest.mocked(ImageManipulator.manipulate).mockImplementation(() => ({
-      resize,
-      renderAsync: jest.fn(async () => ({
-        saveAsync: jest.fn(async () => ({ uri: 'file:///tmp/thumb.jpg' })),
-      })),
-    }));
+    jest.mocked(ImageManipulator.manipulate).mockImplementation(
+      () =>
+        ({
+          resize,
+          renderAsync: jest.fn(async () => ({
+            saveAsync: jest.fn(async () => ({ uri: 'file:///tmp/thumb.jpg' })),
+          })),
+        }) as unknown as ImageManipulatorContext,
+    );
     jest.mocked(listPresetSymptomsForPreset).mockResolvedValue({
       ok: true,
       data: [linePhotoOnly],
