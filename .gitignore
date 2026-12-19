@@ -21,8 +21,9 @@ node_modules
 .settings/
 *.sublime-workspace
 
-# Cursor (may contain API keys in .cursor/mcp.json)
-.cursor/
+# Cursor local MCP config (may contain API keys). Keep review rules tracked.
+**/.cursor/*
+!**/.cursor/BUGBOT.md
 
 # IDE - VSCode
 .vscode/*
