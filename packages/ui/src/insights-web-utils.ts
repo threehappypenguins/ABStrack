@@ -8,7 +8,9 @@ export {
   reconcileSelectedSeriesWithManifest,
 } from './lib/insight-series-picker-utils.js';
 export type {
+  ChartableResponseType,
   ChartManifestRow,
+  ChartManifestResponseType,
   ChartTypeChoice,
   InsightSeriesPickerProps,
   SelectedSeries,

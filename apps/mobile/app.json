@@ -1,13 +1,12 @@
 {
   "expo": {
     "name": "Mobile",
-    "slug": "@abstrack/mobile",
+    "slug": "abstrack-mobile",
     "version": "1.0.0",
     "orientation": "portrait",
     "icon": "./assets/images/icon.png",
     "scheme": "abstrack",
     "userInterfaceStyle": "automatic",
-    "newArchEnabled": true,
     "ios": {
       "supportsTablet": true,
       "bundleIdentifier": "com.abstrack.mobile"
@@ -17,7 +16,6 @@
         "foregroundImage": "./assets/images/adaptive-icon.png",
         "backgroundColor": "#ffffff"
       },
-      "edgeToEdgeEnabled": true,
       "package": "com.abstrack.mobile"
     },
     "web": {
@@ -43,7 +41,11 @@
         }
       ],
       "@react-native-community/datetimepicker",
-      "expo-video"
+      "expo-video",
+      "expo-asset",
+      "expo-secure-store",
+      "expo-font",
+      "expo-status-bar"
     ]
   }
 }

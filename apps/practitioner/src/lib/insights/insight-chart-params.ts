@@ -107,7 +107,16 @@ export function formatInsightChartPageSummary(
  */
 export function selectedSeriesToChartSnapshotDefinition(
   series: SelectedSeries[],
-) {
+): Array<{
+  seriesId: SelectedSeries['seriesId'];
+  seriesType: SelectedSeries['seriesType'];
+  responseType: SelectedSeries['responseType'];
+  isBloodPressure: SelectedSeries['isBloodPressure'];
+  label: SelectedSeries['label'];
+  unit: SelectedSeries['unit'];
+  chartType: SelectedSeries['chartType'];
+  color: SelectedSeries['color'];
+}> {
   return series.map((item) => ({
     seriesId: item.seriesId,
     seriesType: item.seriesType,

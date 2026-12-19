@@ -89,16 +89,33 @@
       "inputs": [
         "default",
         "^production",
-        { "env": "SUPABASE_SECRET_KEY" },
-        { "env": "NEXT_PUBLIC_SUPABASE_URL" },
-        { "env": "NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY" },
-        { "env": "EXPO_PUBLIC_SUPABASE_URL" },
-        { "env": "EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY" },
-        { "env": "SUPABASE_URL" }
+        {
+          "env": "SUPABASE_SECRET_KEY"
+        },
+        {
+          "env": "NEXT_PUBLIC_SUPABASE_URL"
+        },
+        {
+          "env": "NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY"
+        },
+        {
+          "env": "EXPO_PUBLIC_SUPABASE_URL"
+        },
+        {
+          "env": "EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY"
+        },
+        {
+          "env": "SUPABASE_URL"
+        }
       ]
     },
     "typecheck": {
-      "inputs": ["default", { "dependentTasksOutputFiles": "**/*.d.ts" }]
+      "inputs": [
+        "default",
+        {
+          "dependentTasksOutputFiles": "**/*.d.ts"
+        }
+      ]
     }
   },
   "generators": {
@@ -108,5 +125,9 @@
         "linter": "eslint"
       }
     }
-  }
+  },
+  "affected": {
+    "legacy": true
+  },
+  "analytics": false
 }

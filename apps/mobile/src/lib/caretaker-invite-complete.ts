@@ -31,8 +31,8 @@ export type CompleteCaretakerInviteResult =
  */
 export async function completeCaretakerInviteAfterAuth(): Promise<CompleteCaretakerInviteResult> {
   const supabase = getMobileSupabaseClient();
-  let session: Session | null = null;
-  let sessionError: Error | null = null;
+  let session: Session | null;
+  let sessionError: Error | null;
   try {
     const result = await getMobileAuthSessionSafe();
     session = result.data.session;

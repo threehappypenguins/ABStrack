@@ -23,10 +23,23 @@ function isProtectedPath(pathname: string, route: string): boolean {
 // Public auth routes that redirect authenticated users
 const authRoutes = ['/login', '/signup', '/forgot-password'];
 
+function copySupabaseAuthCacheHeaders(
+  from: NextResponse,
+  to: NextResponse,
+) {
+  for (const header of ['cache-control', 'expires', 'pragma'] as const) {
+    const value = from.headers.get(header);
+    if (value) {
+      to.headers.set(header, value);
+    }
+  }
+}
+
 function withSupabaseCookies(
   response: NextResponse,
   supabaseResponse: NextResponse,
 ) {
+  copySupabaseAuthCacheHeaders(supabaseResponse, response);
   supabaseResponse.cookies.getAll().forEach((cookie) => {
     const { name, value, ...rest } = cookie as {
       name: string;
@@ -81,7 +94,7 @@ export default async function proxy(req: NextRequest) {
     getAll() {
       return req.cookies.getAll();
     },
-    setAll(cookiesToSet) {
+    setAll(cookiesToSet, headers) {
       cookiesToSet.forEach(({ name, value }) => {
         req.cookies.set(name, value);
       });
@@ -92,6 +105,10 @@ export default async function proxy(req: NextRequest) {
 
       cookiesToSet.forEach(({ name, value, options }) => {
         supabaseResponse.cookies.set(name, value, options);
+      });
+
+      Object.entries(headers ?? {}).forEach(([key, value]) => {
+        supabaseResponse.headers.set(key, value);
       });
     },
   });

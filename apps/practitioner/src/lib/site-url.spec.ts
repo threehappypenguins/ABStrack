@@ -32,7 +32,7 @@ describe('getSiteUrl', () => {
   it('defaults to localhost in non-production when env is unset', () => {
     delete process.env.NEXT_PUBLIC_PRACTITIONER_WEB_ORIGIN;
     process.env.NODE_ENV = 'development';
-    expect(getSiteUrl()).toBe('http://localhost:3000');
+    expect(getSiteUrl()).toBe('http://localhost:3001');
   });
 });
 

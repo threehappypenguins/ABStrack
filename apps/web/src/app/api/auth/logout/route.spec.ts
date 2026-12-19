@@ -12,14 +12,23 @@ jest.mock('next/server', () => ({
       body,
       status: init?.status ?? 200,
     })),
-    redirect: jest.fn((url: URL, status?: number) => ({
-      type: 'redirect',
-      location: url.toString(),
-      status,
-      cookies: {
-        set: jest.fn(),
-      },
-    })),
+    redirect: jest.fn((url: URL, status?: number) => {
+      const store = new Map<string, string>();
+      return {
+        type: 'redirect',
+        location: url.toString(),
+        status,
+        headers: {
+          set: jest.fn((key: string, value: string) => {
+            store.set(key.toLowerCase(), value);
+          }),
+          get: jest.fn((key: string) => store.get(key.toLowerCase()) ?? null),
+        },
+        cookies: {
+          set: jest.fn(),
+        },
+      };
+    }),
   },
 }));
 
@@ -74,13 +83,21 @@ describe('logout route', () => {
       | undefined;
 
     const signOut = jest.fn(async () => {
-      cookieMethods?.setAll?.([
+      cookieMethods?.setAll?.(
+        [
+          {
+            name: 'sb-access-token',
+            value: '',
+            options: { maxAge: 0, path: '/' },
+          },
+        ],
         {
-          name: 'sb-access-token',
-          value: '',
-          options: { maxAge: 0, path: '/' },
+          'Cache-Control':
+            'private, no-cache, no-store, must-revalidate, max-age=0',
+          Expires: '0',
+          Pragma: 'no-cache',
         },
-      ]);
+      );
     });
 
     createServerClientMock.mockImplementation((methods: CookieMethodsArg) => {
@@ -113,6 +130,9 @@ describe('logout route', () => {
       'sb-access-token',
       '',
       expect.objectContaining({ maxAge: 0, path: '/' }),
+    );
+    expect(response.headers.get('cache-control')).toBe(
+      'private, no-cache, no-store, must-revalidate, max-age=0',
     );
   });
 

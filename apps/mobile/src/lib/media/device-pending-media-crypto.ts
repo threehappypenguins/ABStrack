@@ -22,7 +22,7 @@ function deriveAesKeyBytesFromSqlcipherMaterial(
   );
 }
 
-function getRandomValuesForIv(iv: Uint8Array): void {
+function getRandomValuesForIv(iv: Uint8Array<ArrayBuffer>): void {
   const c = globalThis.crypto as Crypto | undefined;
   if (typeof c?.getRandomValues !== 'function') {
     throw new Error(
@@ -64,7 +64,7 @@ export async function writeEncryptedMediaBytesToFile(
    */
   const file = new File(Paths.document, ...segments);
   file.create({ intermediates: true, overwrite: true });
-  file.write(packed);
+  await file.write(packed);
   if (!file.exists || file.size !== packed.length) {
     throw new Error(
       `Encrypted pending media did not persist (${documentRelativePath}): exists=${String(file.exists)} size=${String(file.size)} expected=${packed.length}.`,

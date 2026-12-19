@@ -369,7 +369,7 @@ export function SettingsPage() {
       if (currentIndex < 0) {
         return;
       }
-      let nextIndex = currentIndex;
+      let nextIndex: number;
       if (event.key === 'ArrowRight') {
         nextIndex = (currentIndex + 1) % TAB_ORDER.length;
       } else if (event.key === 'ArrowLeft') {

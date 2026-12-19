@@ -135,11 +135,28 @@ jest.mock('expo-image-picker', () => ({
 
 jest.mock('expo-image-manipulator', () => ({
   SaveFormat: { JPEG: 'jpeg', PNG: 'png' },
-  manipulateAsync: jest.fn(async (uri: string) => ({ uri })),
+  ImageManipulator: {
+    manipulate: jest.fn(() => ({
+      resize: jest.fn().mockReturnThis(),
+      renderAsync: jest.fn(async () => ({
+        saveAsync: jest.fn(async () => ({ uri: 'file:///tmp/thumb.jpg' })),
+      })),
+    })),
+  },
 }));
 
-jest.mock('expo-video-thumbnails', () => ({
-  getThumbnailAsync: jest.fn(async (uri: string) => ({ uri })),
+jest.mock('expo-video', () => ({
+  VideoView: (props: { accessibilityLabel?: string }) =>
+    require('react').createElement(require('react-native').View, {
+      accessibilityLabel: props.accessibilityLabel ?? 'Mock video view',
+    }),
+  useVideoPlayer: jest.fn(() => ({})),
+  createVideoPlayer: jest.fn(() => ({
+    status: 'readyToPlay',
+    generateThumbnailsAsync: jest.fn(async () => [{ width: 640, height: 480 }]),
+    addListener: jest.fn(() => ({ remove: jest.fn() })),
+    release: jest.fn(),
+  })),
 }));
 
 jest.mock('expo-camera', () => {

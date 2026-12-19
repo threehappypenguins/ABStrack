@@ -101,6 +101,7 @@ describe('web supabase clients env wiring', () => {
           value: string;
           options?: Record<string, unknown>;
         }>,
+        headers?: Record<string, string>,
       ) => void;
     };
 
@@ -109,13 +110,19 @@ describe('web supabase clients env wiring', () => {
     ]);
     expect(cookieStore.getAll).toHaveBeenCalledTimes(1);
 
-    cookiesArg.setAll([
+    cookiesArg.setAll(
+      [
+        {
+          name: 'sb-auth-token',
+          value: 'new-token',
+          options: { path: '/' },
+        },
+      ],
       {
-        name: 'sb-auth-token',
-        value: 'new-token',
-        options: { path: '/' },
+        'Cache-Control':
+          'private, no-cache, no-store, must-revalidate, max-age=0',
       },
-    ]);
+    );
 
     expect(cookieStore.set).toHaveBeenCalledWith('sb-auth-token', 'new-token', {
       path: '/',
@@ -137,17 +144,24 @@ describe('web supabase clients env wiring', () => {
           value: string;
           options?: Record<string, unknown>;
         }>,
+        headers?: Record<string, string>,
       ) => void;
     };
 
     expect(() =>
-      cookiesArg.setAll([
+      cookiesArg.setAll(
+        [
+          {
+            name: 'sb-auth-token',
+            value: 'new-token',
+            options: { path: '/' },
+          },
+        ],
         {
-          name: 'sb-auth-token',
-          value: 'new-token',
-          options: { path: '/' },
+          'Cache-Control':
+            'private, no-cache, no-store, must-revalidate, max-age=0',
         },
-      ]),
+      ),
     ).not.toThrow();
   });
 

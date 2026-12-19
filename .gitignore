@@ -95,3 +95,8 @@ test-output
 .next
 out
 vitest.config.*.timestamp*
+.vitest
+.claude/worktrees
+.nx/polygraph
+.nx/self-healing
+.nx/migrate-runs

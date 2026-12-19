@@ -13,7 +13,7 @@ function listFactorsResult(verifiedCount: number) {
     id: `factor-${i}`,
     status: 'verified' as const,
   }));
-  return { error: null as const, data: { totp } };
+  return { error: null, data: { totp } };
 }
 
 describe('usePractitionerVerifiedTotpCount', () => {

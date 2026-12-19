@@ -16,7 +16,7 @@ export function getSiteUrl(): string {
   if (process.env.NODE_ENV === 'production') {
     return PRODUCTION_PRACTITIONER_WEB_ORIGIN;
   }
-  return 'http://localhost:3000';
+  return 'http://localhost:3001';
 }
 
 /**

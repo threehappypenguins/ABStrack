@@ -197,8 +197,9 @@ describe.skipIf(!presetIntegrationReady)(
       }
     }, 120_000);
 
-    describe.sequential(
+    describe(
       'symptom preset — create, edit, delete, reorder',
+      { concurrent: false },
       () => {
         let presetId: string;
         let line1Id: string;
@@ -293,7 +294,7 @@ describe.skipIf(!presetIntegrationReady)(
       },
     );
 
-    describe.sequential('symptom preset — cross-user denial', () => {
+    describe('symptom preset — cross-user denial', { concurrent: false }, () => {
       let victimPresetId: string;
 
       beforeAll(async () => {
@@ -372,8 +373,9 @@ describe.skipIf(!presetIntegrationReady)(
       });
     });
 
-    describe.sequential(
+    describe(
       'health marker preset — create, edit, delete, reorder',
+      { concurrent: false },
       () => {
         let hPresetId: string;
         let hm1: string;
@@ -471,7 +473,10 @@ describe.skipIf(!presetIntegrationReady)(
       },
     );
 
-    describe.sequential('health marker preset — cross-user denial', () => {
+    describe(
+      'health marker preset — cross-user denial',
+      { concurrent: false },
+      () => {
       let victimHId: string;
 
       beforeAll(async () => {
@@ -531,7 +536,10 @@ describe.skipIf(!presetIntegrationReady)(
       });
     });
 
-    describe.sequential('episode templates — CRUD and cross-user', () => {
+    describe(
+      'episode templates — CRUD and cross-user',
+      { concurrent: false },
+      () => {
       let etSymptomId: string;
       let etHmId: string;
       let etTemplateId: string;

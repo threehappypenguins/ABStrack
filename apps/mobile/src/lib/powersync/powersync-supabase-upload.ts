@@ -5,35 +5,31 @@ import {
   removeEpisodeMediaStorageObjectPathsWithResult,
 } from '@abstrack/supabase';
 import type {
-  AbstractPowerSyncDatabase,
+  CommonPowerSyncDatabase,
   CrudBatch,
   CrudEntry,
 } from '@powersync/react-native';
 import { UpdateType } from '@powersync/react-native';
 
-type PowerSyncHandleCrudCheckpoint = (
-  lastClientId: number,
-  writeCheckpoint?: string,
-) => Promise<void>;
-
 /**
  * Exact `@powersync/react-native` version this upload path was last verified against. Must match
  * `apps/mobile/package.json` — bump **with** {@link POWERSYNC_UPLOAD_RUNTIME_PIN_COMMON} in one PR after
- * confirming `handleCrudCheckpoint` still exists at runtime (dev-time warning in this module when versions drift).
+ * confirming upload dequeue still uses the public {@link CrudBatch#complete} API (dev-time warning
+ * in this module when versions drift).
  */
-export const POWERSYNC_UPLOAD_RUNTIME_PIN_REACT_NATIVE = '1.34.0';
+export const POWERSYNC_UPLOAD_RUNTIME_PIN_REACT_NATIVE = '2.4.4';
 
 /**
  * Exact `@powersync/common` peer used by the React Native SDK. Same bump rules as
  * {@link POWERSYNC_UPLOAD_RUNTIME_PIN_REACT_NATIVE}.
  */
-export const POWERSYNC_UPLOAD_RUNTIME_PIN_COMMON = '1.52.0';
+export const POWERSYNC_UPLOAD_RUNTIME_PIN_COMMON = '2.5.1';
 
 let uploadContractWarningEmitted = false;
 
 /**
  * In Metro dev builds, logs once when installed PowerSync package versions differ from the pins above
- * (no type-level signal when a private method disappears). Production stays quiet.
+ * so a PowerSync bump is noticed before relying on the upload path. Production stays quiet.
  */
 function warnIfPowerSyncSdkDriftsFromUploadContract(): void {
   const isDev = typeof __DEV__ !== 'undefined' && __DEV__;
@@ -55,7 +51,7 @@ function warnIfPowerSyncSdkDriftsFromUploadContract(): void {
       common !== POWERSYNC_UPLOAD_RUNTIME_PIN_COMMON
     ) {
       console.warn(
-        '[PowerSync upload] Installed @powersync/react-native or @powersync/common differs from ABStrack upload pins. Incremental dequeue uses private `handleCrudCheckpoint`; verify uploads after bumping, then update POWERSYNC_UPLOAD_RUNTIME_PIN_* in powersync-supabase-upload.ts.',
+        '[PowerSync upload] Installed @powersync/react-native or @powersync/common differs from ABStrack upload pins. Verify uploads after bumping, then update POWERSYNC_UPLOAD_RUNTIME_PIN_* in powersync-supabase-upload.ts.',
         {
           reactNative: rn,
           common,
@@ -67,36 +63,6 @@ function warnIfPowerSyncSdkDriftsFromUploadContract(): void {
   } catch {
     // Metro may omit package.json from the graph in some configs — skip quietly.
   }
-}
-
-/**
- * Resolves PowerSync's internal CRUD dequeue helper used by {@link CrudBatch#complete}.
- *
- * The method is present at runtime on {@link AbstractPowerSyncDatabase} but not part of the public
- * `.d.ts` surface (private / omitted), so it is accessed via a narrow cast. Keep
- * {@link POWERSYNC_UPLOAD_RUNTIME_PIN_REACT_NATIVE} / {@link POWERSYNC_UPLOAD_RUNTIME_PIN_COMMON} aligned with
- * `apps/mobile/package.json` and re-verify uploads after any PowerSync upgrade.
- *
- * @param database - PowerSync DB passed into {@link PowerSyncBackendConnector#uploadData}.
- * @returns Function that deletes local CRUD queue rows through `lastClientId` (same as batch complete).
- */
-function resolvePowerSyncHandleCrudCheckpoint(
-  database: AbstractPowerSyncDatabase,
-): (lastClientId: number) => Promise<void> {
-  const checkpoint = (
-    database as unknown as {
-      handleCrudCheckpoint?: PowerSyncHandleCrudCheckpoint;
-    }
-  ).handleCrudCheckpoint;
-  if (typeof checkpoint !== 'function') {
-    throw new Error(
-      `PowerSync database is missing handleCrudCheckpoint (private API on AbstractPowerSyncDatabase). ` +
-        `Incremental uploads cannot dequeue after partial batch progress. ` +
-        `Expected pins: @powersync/react-native ${POWERSYNC_UPLOAD_RUNTIME_PIN_REACT_NATIVE}, ` +
-        `@powersync/common ${POWERSYNC_UPLOAD_RUNTIME_PIN_COMMON} — bump those constants after you verify a newer SDK still exposes this method, or refactor uploads to a public checkpoint API if PowerSync adds one.`,
-    );
-  }
-  return (lastClientId) => checkpoint.call(database, lastClientId);
 }
 
 /**
@@ -119,7 +85,7 @@ export function normalizePowerSyncRowForSupabase(
   return out;
 }
 
-type ExecuteCapablePowerSyncDatabase = AbstractPowerSyncDatabase & {
+type ExecuteCapablePowerSyncDatabase = CommonPowerSyncDatabase & {
   execute: (sql: string, params?: unknown[]) => Promise<void>;
 };
 
@@ -128,7 +94,7 @@ type SqlReadWriteCapablePowerSyncDatabase = ExecuteCapablePowerSyncDatabase & {
 };
 
 function isExecuteCapablePowerSyncDatabase(
-  database: AbstractPowerSyncDatabase | null | undefined,
+  database: CommonPowerSyncDatabase | null | undefined,
 ): database is ExecuteCapablePowerSyncDatabase {
   return (
     database != null &&
@@ -137,7 +103,7 @@ function isExecuteCapablePowerSyncDatabase(
 }
 
 function isSqlReadWriteCapablePowerSyncDatabase(
-  database: AbstractPowerSyncDatabase | null | undefined,
+  database: CommonPowerSyncDatabase | null | undefined,
 ): database is SqlReadWriteCapablePowerSyncDatabase {
   return (
     isExecuteCapablePowerSyncDatabase(database) &&
@@ -215,7 +181,7 @@ async function clearEpisodeMediaStorageCleanupPlan(
  */
 export async function drainPendingEpisodeMediaStorageCleanupQueue(
   client: AbstrackSupabaseClient,
-  database: AbstractPowerSyncDatabase,
+  database: CommonPowerSyncDatabase,
 ): Promise<void> {
   if (!isSqlReadWriteCapablePowerSyncDatabase(database)) {
     return;
@@ -270,8 +236,8 @@ export async function drainPendingEpisodeMediaStorageCleanupQueue(
 }
 
 /**
- * Applies one PowerSync CRUD entry to Supabase REST (RLS). {@link uploadPowerSyncCrudBatchToSupabase}
- * checkpoints after each entry; {@link CrudBatch#complete} runs on the success path in the backend connector.
+ * Applies one PowerSync CRUD entry to Supabase REST (RLS). {@link CrudBatch#complete} runs on the
+ * success path in the backend connector after every entry in the batch has been applied.
  *
  * PATCH and DELETE use `select('id').maybeSingle()` so 0-row effects (replay, ordering, idempotent
  * deletes) do not return **PGRST116**, which is classified as a permanent API failure and would dequeue
@@ -296,7 +262,7 @@ export async function drainPendingEpisodeMediaStorageCleanupQueue(
 export async function applyPowerSyncCrudEntryToSupabase(
   client: AbstrackSupabaseClient,
   entry: CrudEntry,
-  powerSyncDatabase?: AbstractPowerSyncDatabase | null,
+  powerSyncDatabase?: CommonPowerSyncDatabase | null,
 ): Promise<void> {
   const table = entry.table;
   const id = entry.id;
@@ -443,28 +409,25 @@ export async function applyPowerSyncCrudEntryToSupabase(
 }
 
 /**
- * Uploads every {@link CrudEntry} in a {@link CrudBatch} to Supabase and dequeues each op from the
- * local upload queue **immediately after** its REST call succeeds.
+ * Uploads every {@link CrudEntry} in a {@link CrudBatch} to Supabase.
  *
- * Applying every entry first and only then calling {@link CrudBatch#complete} would leave earlier,
- * already-applied ops on the queue when a later entry fails; the next upload attempt would replay
- * them (DELETE/PATCH “already gone” false failures). Incremental checkpointing matches PowerSync's
- * `DELETE FROM ps_crud WHERE id <= ?` semantics per applied prefix.
+ * Dequeue happens only when the caller invokes {@link CrudBatch#complete} after this function
+ * returns. A failure mid-batch leaves the whole batch on the queue so unattempted tail entries
+ * are not acknowledged. Already-applied prefix ops may replay; PATCH/DELETE treat 0-row effects as
+ * success and PUT uses upsert, so replay is safe.
  *
  * @param client - Authenticated Supabase client.
- * @param batch - Non-empty batch from {@link AbstractPowerSyncDatabase#getCrudBatch}.
+ * @param batch - Non-empty batch from {@link CommonPowerSyncDatabase#getCrudBatch}.
  * @param database - Same PowerSync database instance passed to {@link PowerSyncBackendConnector#uploadData}.
  */
 export async function uploadPowerSyncCrudBatchToSupabase(
   client: AbstrackSupabaseClient,
   batch: CrudBatch,
-  database: AbstractPowerSyncDatabase,
+  database: CommonPowerSyncDatabase,
 ): Promise<void> {
   warnIfPowerSyncSdkDriftsFromUploadContract();
   await drainPendingEpisodeMediaStorageCleanupQueue(client, database);
-  const dequeueThrough = resolvePowerSyncHandleCrudCheckpoint(database);
   for (const entry of batch.crud) {
     await applyPowerSyncCrudEntryToSupabase(client, entry, database);
-    await dequeueThrough(entry.clientId);
   }
 }

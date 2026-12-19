@@ -65,7 +65,6 @@ jest.mock('@abstrack/ui/native', () => {
 });
 
 jest.mock('@react-native-community/datetimepicker', () => {
-  const React = require('react');
   const { View } = require('react-native');
   return function MockDateTimePicker(props: {
     mode: 'date' | 'time';

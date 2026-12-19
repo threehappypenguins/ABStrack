@@ -1,6 +1,6 @@
 import type { AbstrackSupabaseClient } from '@abstrack/supabase';
 import type {
-  AbstractPowerSyncDatabase,
+  CommonPowerSyncDatabase,
   PowerSyncBackendConnector,
   PowerSyncCredentials,
 } from '@powersync/react-native';
@@ -9,7 +9,7 @@ import { uploadPowerSyncCrudBatchToSupabase } from './powersync-supabase-upload'
 import { isPowerSyncUploadPermanentServerFailure } from './powersync-upload-permanent-failure';
 
 /**
- * Default CRUD entries per {@link AbstractPowerSyncDatabase#getCrudBatch} call from this connector.
+ * Default CRUD entries per {@link CommonPowerSyncDatabase#getCrudBatch} call from this connector.
  * Larger batches reduce reconnect drain time on high-latency links by avoiding one HTTP round-trip
  * per local mutation.
  */
@@ -46,24 +46,22 @@ export interface SupabaseSessionLike {
  * successful sync; see product docs).
  *
  * After {@link uploadPowerSyncCrudBatchToSupabase} succeeds, this connector calls
- * {@link CrudBatch#complete}: incremental {@link AbstractPowerSyncDatabase#handleCrudCheckpoint}
- * clears CRUD rows as REST succeeds, but {@link AbstractPowerSyncDatabase#getCrudBatch} docs require
- * {@link CrudBatch#complete} before fetching another batch (final checkpoint / `target_op`
- * bookkeeping). If {@link CrudBatch#complete} throws after dequeuing the head op on a permanent
- * path, that error is rethrown so `uploadData` rejects and PowerSync surfaces `uploadError`.
+ * {@link CrudBatch#complete}. {@link CommonPowerSyncDatabase#getCrudBatch} docs require
+ * {@link CrudBatch#complete} before fetching another batch. If {@link CrudBatch#complete} throws
+ * after dequeuing the head op on a permanent path, that error is rethrown so `uploadData` rejects
+ * and PowerSync surfaces `uploadError`.
  *
  * **Why the multi-entry batch is abandoned (not completed) on a permanent rejection:**
- * `AbstractPowerSyncDatabase#getCrudBatch` is a stateless `SELECT … FROM ps_crud ORDER BY id ASC
- * LIMIT ?`; it does **not** reserve or lock the returned rows. {@link CrudBatch#complete} is
- * `() => handleCrudCheckpoint(last.clientId, …)`, i.e. `DELETE FROM ps_crud WHERE id <= last.clientId`.
- * If we called `complete()` on the multi-entry batch after a permanent failure on entry _k_, it
- * would dequeue **every** entry in the batch — including the failing entry _and_ tail entries
- * _k+1…N_ that we never attempted (data loss). Re-fetching at limit 1 instead is safe because the
- * SELECT just returns the same head row, lets us retry it once at limit 1, and then either
- * succeeds (and `complete()` runs) or trips the single-op {@link CrudBatch#complete} branch that
- * dequeues only that one entry. The “always single-op” alternative would honor the documented
- * contract on every iteration but trades batched reconnect drain for one HTTP round-trip per
- * local mutation, which is what the larger default exists to avoid.
+ * `CommonPowerSyncDatabase#getCrudBatch` is a stateless `SELECT … FROM ps_crud ORDER BY id ASC
+ * LIMIT ?`; it does **not** reserve or lock the returned rows. {@link CrudBatch#complete} dequeues
+ * through the last entry in that batch. If we called `complete()` on the multi-entry batch after a
+ * permanent failure on entry _k_, it would dequeue **every** entry in the batch — including the
+ * failing entry _and_ tail entries _k+1…N_ that we never attempted (data loss). Re-fetching at
+ * limit 1 instead is safe because the SELECT just returns the same head row, lets us retry it once
+ * at limit 1, and then either succeeds (and `complete()` runs) or trips the single-op
+ * {@link CrudBatch#complete} branch that dequeues only that one entry. The “always single-op”
+ * alternative would honor the documented contract on every iteration but trades batched reconnect
+ * drain for one HTTP round-trip per local mutation, which is what the larger default exists to avoid.
  *
  * @param options.powerSyncUrl PowerSync Service WebSocket HTTP endpoint (e.g. from dashboard).
  * @param options.getSession Resolves the active Supabase session or null when signed out.
@@ -90,7 +88,7 @@ export function createSupabaseJwtPowerSyncConnector(options: {
       }
     },
 
-    uploadData: async (database: AbstractPowerSyncDatabase): Promise<void> => {
+    uploadData: async (database: CommonPowerSyncDatabase): Promise<void> => {
       const client = options.getSupabaseClient();
       for (;;) {
         const batch = await database.getCrudBatch(uploadBatchLimit);
@@ -126,12 +124,11 @@ export function createSupabaseJwtPowerSyncConnector(options: {
                 '[PowerSync] Falling back to single-op upload batches after permanent rejection.',
               );
               // Do not complete this multi-entry batch. `getCrudBatch` is stateless (a fresh
-              // `SELECT … LIMIT ?` over `ps_crud`), and `batch.complete()` resolves to
-              // `handleCrudCheckpoint(last.clientId)` -> `DELETE FROM ps_crud WHERE id <= last.clientId`
-              // for the entire 25-entry window — that would dequeue the failing entry **and** the
-              // unattempted tail (data loss). Re-fetching at limit 1 returns the same head row;
-              // it retries there and either succeeds or trips the single-op `complete()` branch
-              // below that dequeues only that one entry.
+              // `SELECT … LIMIT ?` over `ps_crud`), and `batch.complete()` dequeues through the
+              // last entry in the entire 25-entry window — that would dequeue the failing entry
+              // **and** the unattempted tail (data loss). Re-fetching at limit 1 returns the same
+              // head row; it retries there and either succeeds or trips the single-op `complete()`
+              // branch below that dequeues only that one entry.
               continue;
             }
             try {

@@ -6,6 +6,9 @@ import { getSupabaseClientKey, getSupabaseUrl } from './env';
 type ServerCookiesToSet = Parameters<
   NonNullable<CookieMethodsServer['setAll']>
 >[0];
+type ServerCookieHeaders = Parameters<
+  NonNullable<CookieMethodsServer['setAll']>
+>[1];
 
 export async function createServerClient(
   cookieMethods?: CookieMethodsServer,
@@ -29,13 +32,13 @@ export async function createServerClient(
         getAll() {
           return cookieStore.getAll();
         },
-        setAll(cookiesToSet: ServerCookiesToSet) {
+        setAll(cookiesToSet: ServerCookiesToSet, _headers: ServerCookieHeaders) {
           try {
             cookiesToSet.forEach(({ name, value, options }) => {
               cookieStore.set(name, value, options);
             });
           } catch {
-            // Server components can be read-only for cookies; middleware/route handlers should handle refresh writes.
+            // Server Components cannot set cookies or cache headers; the proxy writes both on the next request.
           }
         },
       },

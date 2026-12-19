@@ -12,6 +12,10 @@ export {
   type InsightSeriesPickerProps,
   type SelectedSeries,
 } from './lib/InsightSeriesPicker.js';
+export type {
+  ChartableResponseType,
+  ChartManifestResponseType,
+} from './lib/InsightSeriesPicker.types.js';
 export { InsightDateRangePicker } from './lib/InsightDateRangePicker.js';
 export type {
   InsightDateRange,

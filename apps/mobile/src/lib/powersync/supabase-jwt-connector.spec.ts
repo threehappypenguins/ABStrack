@@ -1,5 +1,5 @@
 import type { AbstrackSupabaseClient } from '@abstrack/supabase';
-import type { AbstractPowerSyncDatabase } from '@powersync/react-native';
+import type { CommonPowerSyncDatabase } from '@powersync/react-native';
 
 import { uploadPowerSyncCrudBatchToSupabase } from './powersync-supabase-upload';
 import {
@@ -71,7 +71,7 @@ describe('createSupabaseJwtPowerSyncConnector', () => {
     function stubDatabaseSequence(
       batches: Array<{ crud: unknown[]; haveMore: boolean } | null>,
     ): {
-      db: AbstractPowerSyncDatabase;
+      db: CommonPowerSyncDatabase;
       getCrudBatch: jest.Mock;
       completeMocks: jest.Mock[];
     } {
@@ -91,7 +91,7 @@ describe('createSupabaseJwtPowerSyncConnector', () => {
           complete,
         };
       });
-      const db = { getCrudBatch } as unknown as AbstractPowerSyncDatabase;
+      const db = { getCrudBatch } as unknown as CommonPowerSyncDatabase;
       return { db, getCrudBatch, completeMocks };
     }
 
@@ -137,7 +137,7 @@ describe('createSupabaseJwtPowerSyncConnector', () => {
       const getCrudBatch = jest.fn().mockResolvedValue(batch);
       const db = {
         getCrudBatch,
-      } as unknown as AbstractPowerSyncDatabase;
+      } as unknown as CommonPowerSyncDatabase;
 
       await expect(connector.uploadData?.(db)).resolves.toBeUndefined();
       expect(getCrudBatch).toHaveBeenCalledWith(
@@ -174,7 +174,7 @@ describe('createSupabaseJwtPowerSyncConnector', () => {
         const getCrudBatch = jest.fn().mockResolvedValue(batch);
         const db = {
           getCrudBatch,
-        } as unknown as AbstractPowerSyncDatabase;
+        } as unknown as CommonPowerSyncDatabase;
 
         await expect(connector.uploadData?.(db)).resolves.toBeUndefined();
         expect(getCrudBatch).toHaveBeenCalledWith(
@@ -209,7 +209,7 @@ describe('createSupabaseJwtPowerSyncConnector', () => {
         const getCrudBatch = jest.fn().mockResolvedValue(batch);
         const db = {
           getCrudBatch,
-        } as unknown as AbstractPowerSyncDatabase;
+        } as unknown as CommonPowerSyncDatabase;
 
         await expect(connector.uploadData?.(db)).resolves.toBeUndefined();
         expect(getCrudBatch).toHaveBeenCalledWith(
@@ -322,7 +322,7 @@ describe('createSupabaseJwtPowerSyncConnector', () => {
             haveMore: false,
             complete: completeB,
           });
-        const db = { getCrudBatch } as unknown as AbstractPowerSyncDatabase;
+        const db = { getCrudBatch } as unknown as CommonPowerSyncDatabase;
 
         await expect(connector.uploadData?.(db)).resolves.toBeUndefined();
 
@@ -369,7 +369,7 @@ describe('createSupabaseJwtPowerSyncConnector', () => {
             haveMore: false,
             complete: jest.fn().mockResolvedValue(undefined),
           });
-        const db = { getCrudBatch } as unknown as AbstractPowerSyncDatabase;
+        const db = { getCrudBatch } as unknown as CommonPowerSyncDatabase;
 
         await expect(connector.uploadData?.(db)).resolves.toBeUndefined();
 

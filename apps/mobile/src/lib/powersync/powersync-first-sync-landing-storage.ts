@@ -76,16 +76,14 @@ export async function clearPowerSyncFirstSyncLandedForUser(
   try {
     await SecureStore.deleteItemAsync(key);
     return;
-  } catch (deleteError) {
+  } catch {
     try {
       await SecureStore.setItemAsync(key, INVALIDATED_VALUE, storeOpts);
       return;
     } catch (overwriteError) {
       throw new Error(
         'PowerSync first-sync landing marker could not be cleared (delete and overwrite both failed).',
-        {
-          cause: { deleteError, overwriteError },
-        },
+        { cause: overwriteError },
       );
     }
   }

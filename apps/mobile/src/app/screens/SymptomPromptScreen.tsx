@@ -8,8 +8,12 @@ import React, {
 } from 'react';
 import { Alert, Image, Pressable, ScrollView, Text, View } from 'react-native';
 import { File as ExpoFile } from 'expo-file-system';
-import { manipulateAsync, SaveFormat } from 'expo-image-manipulator';
-import * as VideoThumbnails from 'expo-video-thumbnails';
+import { ImageManipulator, SaveFormat } from 'expo-image-manipulator';
+import {
+  createVideoPlayer,
+  type VideoPlayer,
+  type VideoThumbnail,
+} from 'expo-video';
 import type { RouteProp } from '@react-navigation/native';
 import {
   CommonActions,
@@ -145,9 +149,8 @@ function thumbnailResizeActionForLongEdge(
 }
 
 /**
- * Removes a temporary file written under cache by imaging helpers (`manipulateAsync`,
- * `getThumbnailAsync`). Best-effort only — ignores missing paths and delete failures so uploads are
- * never blocked by cache hygiene.
+ * Removes a temporary file written under cache by imaging helpers. Best-effort only — ignores
+ * missing paths and delete failures so uploads are never blocked by cache hygiene.
  */
 function deleteEpisodeMediaThumbnailTempFileBestEffort(uri: string): void {
   try {
@@ -157,6 +160,64 @@ function deleteEpisodeMediaThumbnailTempFileBestEffort(uri: string): void {
     }
   } catch {
     // intentional no-op
+  }
+}
+
+/**
+ * Waits until a {@link VideoPlayer} created for thumbnail extraction has loaded its asset.
+ *
+ * @param player - Player created with {@link createVideoPlayer} for a local capture URI.
+ */
+async function waitForVideoPlayerReady(player: VideoPlayer): Promise<void> {
+  if (player.status === 'readyToPlay') {
+    return;
+  }
+  if (player.status === 'error') {
+    throw new Error('Video player failed to load for thumbnail generation.');
+  }
+  await new Promise<void>((resolve, reject) => {
+    const subscription = player.addListener('statusChange', ({ status }) => {
+      if (status === 'readyToPlay') {
+        subscription.remove();
+        resolve();
+      } else if (status === 'error') {
+        subscription.remove();
+        reject(new Error('Video player failed to load for thumbnail generation.'));
+      }
+    });
+  });
+}
+
+/**
+ * Encodes a photo URI or native video thumbnail as a JPEG, capping the long edge.
+ *
+ * @param source - Local image URI or {@link VideoThumbnail} native image reference.
+ * @param width - Source width in pixels.
+ * @param height - Source height in pixels.
+ * @param maxEdge - Maximum long-edge size in pixels.
+ * @returns JPEG bytes for the thumbnail object.
+ */
+async function encodeThumbnailJpeg(
+  source: string | VideoThumbnail,
+  width: number,
+  height: number,
+  maxEdge: number,
+): Promise<ArrayBuffer> {
+  const context = ImageManipulator.manipulate(source);
+  const resize = thumbnailResizeActionForLongEdge(width, height, maxEdge)[0]
+    ?.resize;
+  if (resize) {
+    context.resize(resize);
+  }
+  const image = await context.renderAsync();
+  const result = await image.saveAsync({
+    compress: 0.82,
+    format: SaveFormat.JPEG,
+  });
+  try {
+    return await new ExpoFile(result.uri).arrayBuffer();
+  } finally {
+    deleteEpisodeMediaThumbnailTempFileBestEffort(result.uri);
   }
 }
 
@@ -173,44 +234,24 @@ async function buildMobileEpisodeMediaThumbnail(
   const maxEdge = SYMPTOM_MEDIA_THUMB_MAX_EDGE_PX;
   if (answer.type === 'photo') {
     const size = await getImagePixelSize(mediaUri);
-    const actions =
-      size !== null
-        ? thumbnailResizeActionForLongEdge(size.width, size.height, maxEdge)
-        : [{ resize: { width: maxEdge } }];
-    const result = await manipulateAsync(mediaUri, actions, {
-      compress: 0.82,
-      format: SaveFormat.JPEG,
-    });
-    try {
-      return await new ExpoFile(result.uri).arrayBuffer();
-    } finally {
-      deleteEpisodeMediaThumbnailTempFileBestEffort(result.uri);
-    }
+    return encodeThumbnailJpeg(
+      mediaUri,
+      size?.width ?? maxEdge,
+      size?.height ?? maxEdge,
+      maxEdge,
+    );
   }
   if (answer.type === 'video') {
-    const { uri: frameUri } = await VideoThumbnails.getThumbnailAsync(
-      mediaUri,
-      {
-        time: 500,
-      },
-    );
+    const player = createVideoPlayer(mediaUri);
     try {
-      const size = await getImagePixelSize(frameUri);
-      const actions =
-        size !== null
-          ? thumbnailResizeActionForLongEdge(size.width, size.height, maxEdge)
-          : [{ resize: { width: maxEdge } }];
-      const result = await manipulateAsync(frameUri, actions, {
-        compress: 0.82,
-        format: SaveFormat.JPEG,
-      });
-      try {
-        return await new ExpoFile(result.uri).arrayBuffer();
-      } finally {
-        deleteEpisodeMediaThumbnailTempFileBestEffort(result.uri);
+      await waitForVideoPlayerReady(player);
+      const [thumb] = await player.generateThumbnailsAsync(0.5);
+      if (!thumb) {
+        throw new Error('Video thumbnail generation returned no frames.');
       }
+      return encodeThumbnailJpeg(thumb, thumb.width, thumb.height, maxEdge);
     } finally {
-      deleteEpisodeMediaThumbnailTempFileBestEffort(frameUri);
+      player.release();
     }
   }
   throw new Error('Thumbnail encoding requires a photo or video answer.');

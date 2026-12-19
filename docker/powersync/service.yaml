@@ -1,0 +1,33 @@
+# yaml-language-server: $schema=https://unpkg.com/@powersync/service-schema@latest/json-schema/powersync-config.json
+#
+# Local PowerSync Service config for ABStrack.
+# Source DB is the local Supabase Postgres (`supabase start`).
+# Bucket storage is a dedicated Postgres container in this Compose stack.
+# Docs: https://docs.powersync.com/integrations/supabase/local-development
+#       https://docs.powersync.com/configuration/auth/supabase-auth
+
+telemetry:
+  disable_telemetry_sharing: true
+
+replication:
+  connections:
+    - type: postgresql
+      uri: !env PS_DATA_SOURCE_URI
+      sslmode: disable
+
+storage:
+  type: postgresql
+  uri: !env PS_STORAGE_SOURCE_URI
+  sslmode: disable
+
+port: 8080
+
+sync_config:
+  path: /config/sync-config.yaml
+
+# Local Supabase uses a non-standard connection string, so do not set
+# `client_auth.supabase: true`. Fetch JWKS from Kong on the Supabase Docker network.
+client_auth:
+  jwks_uri: http://kong:8000/auth/v1/.well-known/jwks.json
+  audience:
+    - authenticated
