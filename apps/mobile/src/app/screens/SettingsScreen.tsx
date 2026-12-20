@@ -170,6 +170,11 @@ export function SettingsScreen() {
   const [practitionerFormError, setPractitionerFormError] = useState<
     string | null
   >(null);
+  /** Visible result of resend / cancel invite actions (buttons live outside the invite form). */
+  const [practitionerActionNotice, setPractitionerActionNotice] = useState<{
+    tone: 'success' | 'error';
+    text: string;
+  } | null>(null);
 
   const loadCaretakerGrant = useCallback(async () => {
     if (!patientCaretakerApiUrl) {
@@ -642,7 +647,7 @@ export function SettingsScreen() {
   const onResendPractitionerInvite = async (email: string) => {
     if (isMountedRef.current) {
       setPractitionerResendSubmitting(true);
-      setPractitionerFormError(null);
+      setPractitionerActionNotice(null);
     }
     try {
       const {
@@ -651,9 +656,10 @@ export function SettingsScreen() {
       } = await getMobileAuthSessionSafe();
       if (sessionError || !session?.access_token?.trim()) {
         if (isMountedRef.current) {
-          setPractitionerFormError(
-            'You must be signed in with a valid session to resend an invite.',
-          );
+          setPractitionerActionNotice({
+            tone: 'error',
+            text: 'You must be signed in with a valid session to resend an invite.',
+          });
         }
         return;
       }
@@ -677,7 +683,7 @@ export function SettingsScreen() {
               ? maybe.error
               : 'Unable to resend the invite.';
         if (isMountedRef.current) {
-          setPractitionerFormError(msg);
+          setPractitionerActionNotice({ tone: 'error', text: msg });
           announce(msg, { politeness: 'assertive' });
         }
         return;
@@ -688,19 +694,23 @@ export function SettingsScreen() {
             typeof maybe.message === 'string' && maybe.message.trim() !== ''
               ? maybe.message.trim()
               : 'That practitioner already has an account. They can sign in on the practitioner app.';
+          setPractitionerActionNotice({ tone: 'success', text: polite });
           announce(polite, { politeness: 'polite' });
         } else {
-          announce('Invite email resent.', { politeness: 'polite' });
+          const resentText = `Invite email resent to ${email.trim().toLowerCase()}. It can take a minute to arrive; check spam if you do not see it.`;
+          setPractitionerActionNotice({ tone: 'success', text: resentText });
+          announce(resentText, { politeness: 'polite' });
         }
         void loadPractitionerGrants();
       }
     } catch (e) {
       if (isMountedRef.current) {
-        setPractitionerFormError(
-          isMissingPublishableKeyForPractitionerEdge(e)
+        setPractitionerActionNotice({
+          tone: 'error',
+          text: isMissingPublishableKeyForPractitionerEdge(e)
             ? PRACTITIONER_EDGE_PUBLISHABLE_KEY_ENV_HELP
             : 'Something went wrong. Try again.',
-        );
+        });
       }
     } finally {
       if (isMountedRef.current) {
@@ -712,7 +722,7 @@ export function SettingsScreen() {
   const onCancelPractitionerPendingInvite = async () => {
     if (isMountedRef.current) {
       setPractitionerCancelInviteSubmitting(true);
-      setPractitionerFormError(null);
+      setPractitionerActionNotice(null);
     }
     try {
       const {
@@ -721,9 +731,10 @@ export function SettingsScreen() {
       } = await getMobileAuthSessionSafe();
       if (sessionError || !session?.access_token?.trim()) {
         if (isMountedRef.current) {
-          setPractitionerFormError(
-            'You must be signed in with a valid session to cancel a pending invite.',
-          );
+          setPractitionerActionNotice({
+            tone: 'error',
+            text: 'You must be signed in with a valid session to cancel a pending invite.',
+          });
         }
         return;
       }
@@ -739,12 +750,16 @@ export function SettingsScreen() {
             ? maybe.error
             : 'Unable to cancel the pending invite.';
         if (isMountedRef.current) {
-          setPractitionerFormError(msg);
+          setPractitionerActionNotice({ tone: 'error', text: msg });
           announce(msg, { politeness: 'assertive' });
         }
         return;
       }
       if (isMountedRef.current) {
+        setPractitionerActionNotice({
+          tone: 'success',
+          text: 'Pending practitioner invite cancelled.',
+        });
         announce('Pending practitioner invite cancelled.', {
           politeness: 'polite',
         });
@@ -752,11 +767,12 @@ export function SettingsScreen() {
       }
     } catch (e) {
       if (isMountedRef.current) {
-        setPractitionerFormError(
-          isMissingPublishableKeyForPractitionerEdge(e)
+        setPractitionerActionNotice({
+          tone: 'error',
+          text: isMissingPublishableKeyForPractitionerEdge(e)
             ? PRACTITIONER_EDGE_PUBLISHABLE_KEY_ENV_HELP
             : 'Something went wrong. Try again.',
-        );
+        });
       }
     } finally {
       if (isMountedRef.current) {
@@ -1282,6 +1298,26 @@ export function SettingsScreen() {
                 accessibilityLiveRegion="polite"
               >
                 Loading practitioner access…
+              </Text>
+            ) : null}
+            {practitionerActionNotice ? (
+              <Text
+                className={`text-sm ${
+                  practitionerActionNotice.tone === 'error'
+                    ? nw.textError
+                    : nw.textInk
+                }`}
+                accessibilityRole={
+                  practitionerActionNotice.tone === 'error'
+                    ? 'alert'
+                    : undefined
+                }
+                testID="practitioner-action-notice"
+              >
+                {practitionerActionNotice.tone === 'success'
+                  ? 'Success: '
+                  : 'Error: '}
+                {practitionerActionNotice.text}
               </Text>
             ) : null}
             {patientPractitionerApiUrl &&

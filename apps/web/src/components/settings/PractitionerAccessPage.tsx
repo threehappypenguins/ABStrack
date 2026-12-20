@@ -56,6 +56,11 @@ export function PractitionerAccessPage({
   const [inviteSubmitting, setInviteSubmitting] = useState(false);
   const [resendSubmitting, setResendSubmitting] = useState(false);
   const [formError, setFormError] = useState<string | null>(null);
+  /** Visible result of resend / cancel actions (those buttons live outside the invite form). */
+  const [actionNotice, setActionNotice] = useState<{
+    tone: 'success' | 'error';
+    text: string;
+  } | null>(null);
   const [revokeTarget, setRevokeTarget] = useState<PractitionerGrantDto | null>(
     null,
   );
@@ -135,6 +140,7 @@ export function PractitionerAccessPage({
     }
     setInviteSubmitting(true);
     setFormError(null);
+    setActionNotice(null);
     let res: Response;
     try {
       res = await fetchPatientPractitionerAccessPostInvite(normalized);
@@ -191,7 +197,7 @@ export function PractitionerAccessPage({
 
   const onResend = async (targetEmail: string) => {
     setResendSubmitting(true);
-    setFormError(null);
+    setActionNotice(null);
     let res: Response;
     try {
       res = await fetchPatientPractitionerAccessResendInvite(
@@ -203,7 +209,7 @@ export function PractitionerAccessPage({
         err,
         'You must be signed in to resend an invite.',
       );
-      setFormError(msg);
+      setActionNotice({ tone: 'error', text: msg });
       announce(msg, { politeness: 'assertive' });
       return;
     }
@@ -223,7 +229,7 @@ export function PractitionerAccessPage({
         Number.isFinite(maybeJson.retryAfterSeconds)
           ? `Please wait about ${Math.max(1, Math.round(maybeJson.retryAfterSeconds))} seconds before resending the invite.`
           : (raw ?? 'Unable to resend the invite.');
-      setFormError(msg);
+      setActionNotice({ tone: 'error', text: msg });
       announce(msg, { politeness: 'assertive' });
       return;
     }
@@ -232,17 +238,20 @@ export function PractitionerAccessPage({
         typeof maybeJson.message === 'string' && maybeJson.message.trim() !== ''
           ? maybeJson.message.trim()
           : 'That practitioner already has an account. They can sign in on the practitioner app.';
+      setActionNotice({ tone: 'success', text: polite });
       announce(polite, { politeness: 'polite' });
       await loadGrants();
       return;
     }
-    announce('Invite email resent.', { politeness: 'polite' });
+    const resentText = `Invite email resent to ${normalizeEmailForLookup(targetEmail)}. It can take a minute to arrive; check spam if you do not see it.`;
+    setActionNotice({ tone: 'success', text: resentText });
+    announce(resentText, { politeness: 'polite' });
     await loadGrants();
   };
 
   const onCancelPendingInvite = async () => {
     setCancelInviteSubmitting(true);
-    setFormError(null);
+    setActionNotice(null);
     let res: Response;
     try {
       res = await fetchPatientPractitionerAccessCancelPendingInvite();
@@ -252,7 +261,7 @@ export function PractitionerAccessPage({
         err,
         'You must be signed in to cancel a pending invite.',
       );
-      setFormError(msg);
+      setActionNotice({ tone: 'error', text: msg });
       announce(msg, { politeness: 'assertive' });
       return;
     }
@@ -264,10 +273,14 @@ export function PractitionerAccessPage({
       const raw =
         typeof maybeJson.error === 'string' ? maybeJson.error : undefined;
       const msg = raw ?? 'Unable to cancel the pending invite.';
-      setFormError(msg);
+      setActionNotice({ tone: 'error', text: msg });
       announce(msg, { politeness: 'assertive' });
       return;
     }
+    setActionNotice({
+      tone: 'success',
+      text: 'Pending practitioner invite cancelled.',
+    });
     announce('Pending practitioner invite cancelled.', {
       politeness: 'polite',
     });
@@ -388,6 +401,20 @@ export function PractitionerAccessPage({
       {grants === undefined && !loadError ? (
         <p className="text-sm text-app-muted" role="status">
           Loading practitioner access…
+        </p>
+      ) : null}
+
+      {actionNotice ? (
+        <p
+          className={
+            actionNotice.tone === 'error'
+              ? 'rounded-xl border border-red-300 bg-red-50 p-3 text-sm text-red-800 dark:border-red-800 dark:bg-red-950/40 dark:text-red-200'
+              : 'rounded-xl border border-emerald-300 bg-emerald-50 p-3 text-sm text-emerald-900 dark:border-emerald-800 dark:bg-emerald-950/40 dark:text-emerald-100'
+          }
+          role={actionNotice.tone === 'error' ? 'alert' : undefined}
+        >
+          {actionNotice.tone === 'success' ? 'Success: ' : 'Error: '}
+          {actionNotice.text}
         </p>
       ) : null}
 

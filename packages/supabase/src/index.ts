@@ -37,9 +37,14 @@ export {
   ensureProfileRow,
   isPostgresUniqueViolation,
   type EnsureProfileRowFailure,
+  type EnsureProfileRowOptions,
   type EnsureProfileRowResult,
   type SelfServiceProfileRole,
 } from './lib/ensure-patient-profile.js';
+export {
+  updateOwnProfileDisplayName,
+  type UpdateOwnProfileDisplayNameResult,
+} from './lib/profile-display-name-write.js';
 export {
   fetchProfileByUserId,
   healthCheckProfilesLimit1,

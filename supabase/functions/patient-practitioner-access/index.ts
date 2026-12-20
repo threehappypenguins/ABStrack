@@ -32,6 +32,10 @@
  *   `{ practitionerEmail, resendPractitionerInvite: true }` resend when a matching **pending invite** exists
  *   or an **active grant** exists for that email (same **`redirectTo`** rules). If Auth reports the address
  *   is already registered on an active-grant resend, returns **200** + **`outcome: invite_not_needed`**.
+ *   On a **pending-invite** resend where the invitee already opened the invite link (Auth user exists,
+ *   **`abstrack_practitioner_invite_id`** matches, no active grant) but never finished, **`inviteUserByEmail`**
+ *   is not possible, so a **sign-in (magic) link** to the same **`redirectTo`** is sent instead (**200** +
+ *   **`outcome: invite_resent`**).
  *   Invite/resend emails are **throttled** (**`429`** + **`Retry-After`**, min interval 90s): pending
  *   flows use **`practitioner_invites.last_invite_sent_at`** + **`stamp_practitioner_invite_pre_send`**
  *   (caretaker parity); **active-grant** **`inviteUserByEmail`** resends use
@@ -394,6 +398,78 @@ async function refreshPractitionerInviteExpiryIfNeeded(
 }
 
 /**
+ * Sends a Supabase Auth sign-in (magic) link to an invitee whose Auth user already exists because
+ * they opened the original invite link, but who has not finished the invite yet.
+ *
+ * Only sends when the Auth user's **`user_metadata.abstrack_practitioner_invite_id`** equals
+ * **`inviteId`** and they have no active **`practitioner_access`** grant, so a pending invite can
+ * never trigger sign-in emails for an unrelated existing account. Uses
+ * **`shouldCreateUser: false`** so no account is created.
+ *
+ * @param admin Elevated client (default secret key).
+ * @param options **`inviteId`** pending invite id; **`normalizedTarget`** invitee email; **`redirectTo`**
+ * same practitioner callback URL as invite emails (must be an allowed Auth redirect URL).
+ * @returns **`sent`** when the email was requested; **`not_unfinished_invitee`** when the Auth user
+ * does not match this pending invite (caller keeps the “account exists” response); **`failed`** on
+ * lookup or mail errors.
+ */
+async function sendSignInLinkToUnfinishedInvitee(
+  admin: SupabaseClient,
+  options: { inviteId: string; normalizedTarget: string; redirectTo: string },
+): Promise<'sent' | 'not_unfinished_invitee' | 'failed'> {
+  const { inviteId, normalizedTarget, redirectTo } = options;
+
+  let userId: string | null;
+  try {
+    userId = await resolveAuthUserIdByEmail(admin, normalizedTarget);
+  } catch (e) {
+    console.error('sendSignInLinkToUnfinishedInvitee lookup', e);
+    return 'failed';
+  }
+  if (!userId) {
+    return 'not_unfinished_invitee';
+  }
+
+  const { data: authUserRes, error: getErr } =
+    await admin.auth.admin.getUserById(userId);
+  if (getErr || !authUserRes?.user) {
+    console.error('sendSignInLinkToUnfinishedInvitee getUserById', getErr);
+    return 'failed';
+  }
+
+  const metaInvite =
+    authUserRes.user.user_metadata?.abstrack_practitioner_invite_id;
+  if (typeof metaInvite !== 'string' || metaInvite !== inviteId) {
+    return 'not_unfinished_invitee';
+  }
+
+  const { data: activeGrant, error: grantErr } = await admin
+    .from('practitioner_access')
+    .select('id')
+    .eq('practitioner_user_id', userId)
+    .is('revoked_at', null)
+    .limit(1)
+    .maybeSingle();
+  if (grantErr) {
+    console.error('sendSignInLinkToUnfinishedInvitee grant lookup', grantErr);
+    return 'failed';
+  }
+  if (activeGrant) {
+    return 'not_unfinished_invitee';
+  }
+
+  const { error: otpErr } = await admin.auth.signInWithOtp({
+    email: normalizedTarget,
+    options: { shouldCreateUser: false, emailRedirectTo: redirectTo },
+  });
+  if (otpErr) {
+    console.error('sendSignInLinkToUnfinishedInvitee signInWithOtp', otpErr);
+    return 'failed';
+  }
+  return 'sent';
+}
+
+/**
  * Stamps **`practitioner_invites.last_invite_sent_at`** via **`stamp_practitioner_invite_pre_send`**, then
  * sends **`inviteUserByEmail`** with **`data.abstrack_practitioner_invite_id`** (caretaker parity).
  */
@@ -548,6 +624,29 @@ async function sendPractitionerInviteEmailAndStamp(
       lower.includes('registered') ||
       lower.includes('exists')
     ) {
+      if (!deletePendingInviteOnMailFailure) {
+        // Resend for a pending invite whose invitee already opened the invite link (Auth user is
+        // confirmed) but never finished `/invite/join`: `inviteUserByEmail` cannot run again, so send
+        // a sign-in (magic) link that returns them to the same join page.
+        const signInLink = await sendSignInLinkToUnfinishedInvitee(admin, {
+          inviteId,
+          normalizedTarget,
+          redirectTo,
+        });
+        if (signInLink === 'sent') {
+          return { ok: true, inviteExpiresAt };
+        }
+        if (signInLink === 'failed') {
+          return {
+            ok: false,
+            response: jsonResponse(500, {
+              error:
+                'Unable to resend the invite email right now. Try again in a moment.',
+              errorCode: 'invite_resend_mail_failed',
+            }),
+          };
+        }
+      }
       if (deletePendingInviteOnMailFailure) {
         const { error: rollbackDelErr } = await admin
           .from('practitioner_invites')

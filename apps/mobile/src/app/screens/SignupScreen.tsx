@@ -3,6 +3,11 @@ import {
   signUpWithEmailPassword,
   ensurePatientProfileRow,
 } from '@abstrack/supabase';
+import {
+  combineNameFieldsIntoDisplayName,
+  getRequiredProfileNameValidationError,
+  signupNameUserMetadata,
+} from '@abstrack/types';
 import { getMobileSupabaseClient } from '../../lib/supabase-wiring';
 import { AuthForm } from '../components/AuthForm';
 import {
@@ -11,7 +16,15 @@ import {
   validateSignupPassword,
 } from '../auth-helpers';
 
+/**
+ * Patient self-service sign-up on mobile.
+ *
+ * @param props.onGoToLogin - Navigate to the login screen.
+ * @returns Sign-up screen.
+ */
 export function SignupScreen({ onGoToLogin }: { onGoToLogin: () => void }) {
+  const [firstName, setFirstName] = useState('');
+  const [lastName, setLastName] = useState('');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [loading, setLoading] = useState(false);
@@ -20,6 +33,7 @@ export function SignupScreen({ onGoToLogin }: { onGoToLogin: () => void }) {
 
   const handleSignup = async () => {
     const validationError =
+      getRequiredProfileNameValidationError({ firstName, lastName }) ??
       validateEmailPassword(email, password) ??
       validateSignupPassword(password);
     if (validationError) {
@@ -28,6 +42,10 @@ export function SignupScreen({ onGoToLogin }: { onGoToLogin: () => void }) {
       return;
     }
 
+    const displayName = combineNameFieldsIntoDisplayName({
+      firstName,
+      lastName,
+    });
     const mobileSupabase = getMobileSupabaseClient();
     setLoading(true);
     setErrorMessage(null);
@@ -38,6 +56,9 @@ export function SignupScreen({ onGoToLogin }: { onGoToLogin: () => void }) {
         mobileSupabase,
         email.trim(),
         password,
+        {
+          data: signupNameUserMetadata({ firstName, lastName }),
+        },
       );
 
       if (authError) {
@@ -46,6 +67,7 @@ export function SignupScreen({ onGoToLogin }: { onGoToLogin: () => void }) {
         const ensured = await ensurePatientProfileRow(
           mobileSupabase,
           data.user.id,
+          { displayName },
         );
         if (!ensured.ok) {
           setErrorMessage(
@@ -72,17 +94,28 @@ export function SignupScreen({ onGoToLogin }: { onGoToLogin: () => void }) {
   return (
     <AuthForm
       title="Sign up"
+      firstName={firstName}
+      lastName={lastName}
       email={email}
       password={password}
       loading={loading}
       errorMessage={errorMessage}
       statusMessage={statusMessage}
-      submitDisabled={!email.trim() || !password.trim()}
+      submitDisabled={
+        !firstName.trim() ||
+        !lastName.trim() ||
+        !email.trim() ||
+        !password.trim()
+      }
+      firstNameTestId="signup-first-name"
+      lastNameTestId="signup-last-name"
       emailTestId="signup-email"
       passwordTestId="signup-password"
       idleSubmitLabel="Create account"
       loadingSubmitLabel="Creating account..."
       alternateLabel="Already have an account? Login"
+      onFirstNameChange={setFirstName}
+      onLastNameChange={setLastName}
       onEmailChange={setEmail}
       onPasswordChange={setPassword}
       onSubmit={handleSignup}
