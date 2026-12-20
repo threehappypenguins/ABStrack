@@ -39,6 +39,7 @@ import {
   type AbstrackSupabaseClient,
   type Session,
 } from '@abstrack/supabase';
+import { resolveUserWebLogoutRedirect } from './practitioner-web-origin';
 
 type UserBrowserClient = AbstrackSupabaseClient;
 
@@ -627,8 +628,10 @@ export async function tryRestoreTrustedMfaSession(
  * auth cookies. Prefer this on shared machines, after credential compromise, or whenever all
  * sessions must end. Navigation happens via the redirect response (this function does not return
  * in normal browsers).
+ *
+ * @param redirectTo - Optional allowlisted destination (`/login` or practitioner `/login`).
  */
-export function userSignOutEverywhere(): void {
+export function userSignOutEverywhere(redirectTo?: string): void {
   if (typeof document === 'undefined') {
     return;
   }
@@ -638,9 +641,47 @@ export function userSignOutEverywhere(): void {
   } catch {
     // ignore
   }
+  const next = resolveUserWebLogoutRedirect(redirectTo);
+  const logoutUrl = new URL('/api/auth/logout', window.location.origin);
+  logoutUrl.searchParams.set('scope', 'global');
+  if (next !== '/login') {
+    logoutUrl.searchParams.set('next', next);
+  }
   const form = document.createElement('form');
   form.method = 'POST';
-  form.action = '/api/auth/logout?scope=global';
+  form.action = `${logoutUrl.pathname}${logoutUrl.search}`;
+  form.setAttribute('aria-hidden', 'true');
+  form.style.display = 'none';
+  document.body.appendChild(form);
+  form.submit();
+}
+
+/**
+ * Ends the current user-web session on the server (clears auth cookies) and follows the
+ * logout redirect. Use when leaving this origin, including practitioner wrong-account logout.
+ * Unlike {@link userSignOut}, this always clears cookies the practitioner app can also read
+ * on `localhost` (ports are not part of cookie scope).
+ *
+ * @param redirectTo - Optional allowlisted destination (`/login` or practitioner `/login`).
+ */
+export function userSignOutOnServer(redirectTo?: string): void {
+  if (typeof document === 'undefined') {
+    return;
+  }
+  clearMfaTrustBundle();
+  try {
+    clearSupabaseBrowserAuthStorage();
+  } catch {
+    // ignore
+  }
+  const next = resolveUserWebLogoutRedirect(redirectTo);
+  const logoutUrl = new URL('/api/auth/logout', window.location.origin);
+  if (next !== '/login') {
+    logoutUrl.searchParams.set('next', next);
+  }
+  const form = document.createElement('form');
+  form.method = 'POST';
+  form.action = `${logoutUrl.pathname}${logoutUrl.search}`;
   form.setAttribute('aria-hidden', 'true');
   form.style.display = 'none';
   document.body.appendChild(form);
@@ -761,17 +802,24 @@ async function clearBrowserSessionWithoutServerLogout(
 /**
  * Signs the user out. If MFA device trust is still valid, clears only **browser** session storage
  * (no `POST /logout`) so the refresh token kept in the trust bundle stays valid for the next
- * visit; then navigates to `/login`. Otherwise performs a full Supabase `signOut()` and clears the
- * bundle. For a **full** server revoke while trust is active, use {@link userSignOutEverywhere}.
+ * visit; then navigates to the resolved logout destination. Otherwise performs a full Supabase
+ * `signOut()` and clears the bundle. For a **full** server revoke while trust is active, use
+ * {@link userSignOutEverywhere}.
  *
  * If the soft session clear fails, falls back to {@link userSignOutEverywhere} in the browser.
  *
- * Navigation to `/login` via `location.assign` runs after soft clear or full sign-out when `window`
- * is present.
+ * Navigation via `location.assign` runs after soft clear or full sign-out when `window`
+ * is present. Default destination is user-web `/login`. Pass the practitioner login URL to
+ * leave this app after a wrong-account sign-out.
  *
  * @param supabase - Browser Supabase client.
+ * @param redirectTo - Optional allowlisted destination (`/login` or practitioner `/login`).
  */
-export async function userSignOut(supabase: UserBrowserClient): Promise<void> {
+export async function userSignOut(
+  supabase: UserBrowserClient,
+  redirectTo?: string,
+): Promise<void> {
+  const next = resolveUserWebLogoutRedirect(redirectTo);
   const userId = await resolveUserIdForMfaTrustSignOut(supabase);
   const bundle = readBundle();
   const trustActiveForUser =
@@ -789,7 +837,7 @@ export async function userSignOut(supabase: UserBrowserClient): Promise<void> {
         err,
       );
       if (typeof document !== 'undefined') {
-        userSignOutEverywhere();
+        userSignOutEverywhere(next);
       } else {
         console.error(
           'userSignOut: cannot fall back to server logout without a document.',
@@ -798,7 +846,7 @@ export async function userSignOut(supabase: UserBrowserClient): Promise<void> {
       return;
     }
     if (typeof window !== 'undefined') {
-      window.location.assign('/login');
+      window.location.assign(next);
     }
     return;
   }
@@ -807,7 +855,7 @@ export async function userSignOut(supabase: UserBrowserClient): Promise<void> {
   const { error: signOutError } = await supabase.auth.signOut();
   if (signOutError) {
     if (typeof document !== 'undefined') {
-      userSignOutEverywhere();
+      userSignOutEverywhere(next);
     } else {
       console.error(
         'userSignOut: sign-out failed; cannot fall back to server logout without a document.',
@@ -817,7 +865,7 @@ export async function userSignOut(supabase: UserBrowserClient): Promise<void> {
     return;
   }
   if (typeof window !== 'undefined') {
-    window.location.assign('/login');
+    window.location.assign(next);
   }
 }
 

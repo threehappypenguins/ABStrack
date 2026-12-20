@@ -586,8 +586,7 @@ describe('mobile auth state sync', () => {
 
   test('prompts login on app open when require re-auth is on', async () => {
     let authStateListener:
-      | ((event: string, session: Session | null) => void)
-      | null = null;
+      ((event: string, session: Session | null) => void) | null = null;
 
     const signedInSession = {
       access_token: 'access',

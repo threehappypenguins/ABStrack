@@ -3,8 +3,7 @@
 import { useEffect, useRef, type MutableRefObject } from 'react';
 
 export type PendingLeaveAction =
-  | { kind: 'href'; href: string }
-  | { kind: 'form'; form: HTMLFormElement };
+  { kind: 'href'; href: string } | { kind: 'form'; form: HTMLFormElement };
 
 export type UseUnsavedChangesLeaveGuardParams = {
   /** When true, leaving the page may discard edits (listeners active). */

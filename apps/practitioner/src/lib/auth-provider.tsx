@@ -300,9 +300,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
             ? error
             : new Error(
                 typeof error === 'object' &&
-                error !== null &&
-                'message' in error &&
-                typeof (error as { message: unknown }).message === 'string'
+                  error !== null &&
+                  'message' in error &&
+                  typeof (error as { message: unknown }).message === 'string'
                   ? (error as { message: string }).message
                   : 'Profile request failed',
               );
@@ -332,9 +332,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
             ? retryErr
             : new Error(
                 typeof retryErr === 'object' &&
-                retryErr !== null &&
-                'message' in retryErr &&
-                typeof (retryErr as { message: unknown }).message === 'string'
+                  retryErr !== null &&
+                  'message' in retryErr &&
+                  typeof (retryErr as { message: unknown }).message === 'string'
                   ? (retryErr as { message: string }).message
                   : 'Profile request failed',
               );

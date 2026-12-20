@@ -5,10 +5,7 @@ import type { AbstrackSupabaseClient } from './supabase-client-type.js';
 
 /** Chart manifest `response_type` values returned by `get_user_chart_manifest`. */
 export type ChartManifestResponseType =
-  | 'numeric'
-  | 'boolean'
-  | 'severity'
-  | 'text';
+  'numeric' | 'boolean' | 'severity' | 'text';
 
 /** One chartable series row from `get_user_chart_manifest`. */
 export interface UserChartManifestSeries {

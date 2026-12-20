@@ -7,11 +7,7 @@ import type {
 
 /** Metric suffix encoded into a flat Recharts row property. */
 type InsightChartSeriesField =
-  | 'value_avg'
-  | 'systolic_avg'
-  | 'diastolic_avg'
-  | 'event_count'
-  | 'bp_band';
+  'value_avg' | 'systolic_avg' | 'diastolic_avg' | 'event_count' | 'bp_band';
 
 /**
  * Encodes a manifest `series_id` for use in flat object keys.
@@ -321,9 +317,7 @@ export function formatIanaTimeZoneForDisplay(patientTimeZone: string): string {
 
 /** Which timezone source the chart period note should describe. */
 export type InsightChartTimeZoneNoteVariant =
-  | 'browser'
-  | 'patientLocal'
-  | 'practitionerShared';
+  'browser' | 'patientLocal' | 'practitionerShared';
 
 /**
  * Caption for chart period timezone alignment.

@@ -32,7 +32,10 @@ export async function createServerClient(
         getAll() {
           return cookieStore.getAll();
         },
-        setAll(cookiesToSet: ServerCookiesToSet, _headers: ServerCookieHeaders) {
+        setAll(
+          cookiesToSet: ServerCookiesToSet,
+          _headers: ServerCookieHeaders,
+        ) {
           try {
             cookiesToSet.forEach(({ name, value, options }) => {
               cookieStore.set(name, value, options);

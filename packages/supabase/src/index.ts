@@ -47,12 +47,14 @@ export {
 export type {
   AbstrackAccessTokenClaims,
   PractitionerAppGate,
+  UserAppGate,
 } from './lib/session-claims.js';
 export {
   hasMfaAssuranceAal2,
   parseAbstrackAccessTokenClaims,
   parseProfileAppRole,
   resolvePractitionerAppGate,
+  resolveUserAppGate,
 } from './lib/session-claims.js';
 export type { PresetDataErrorCode } from './lib/preset-data-error.js';
 export {

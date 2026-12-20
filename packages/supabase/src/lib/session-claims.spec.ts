@@ -4,6 +4,7 @@ import {
   parseAbstrackAccessTokenClaims,
   parseProfileAppRole,
   resolvePractitionerAppGate,
+  resolveUserAppGate,
 } from './session-claims.js';
 
 function makeUnsignedJwt(payload: Record<string, unknown>): string {
@@ -191,5 +192,75 @@ describe('resolvePractitionerAppGate', () => {
       appRole: 'practitioner',
       hasMfaAssuranceAal2: true,
     });
+  });
+});
+
+describe('resolveUserAppGate', () => {
+  it('returns signed_out without session', () => {
+    expect(
+      resolveUserAppGate({
+        hasSession: false,
+        profile: { app_role: 'patient' },
+        profileError: null,
+      }),
+    ).toEqual({ kind: 'signed_out' });
+  });
+
+  it('returns profile_loading when profile not yet available', () => {
+    expect(
+      resolveUserAppGate({
+        hasSession: true,
+        profile: undefined,
+        profileError: null,
+      }),
+    ).toEqual({ kind: 'profile_loading' });
+  });
+
+  it('returns profile_error when profile lookup failed', () => {
+    const err = new Error('network');
+    expect(
+      resolveUserAppGate({
+        hasSession: true,
+        profile: undefined,
+        profileError: err,
+      }),
+    ).toEqual({ kind: 'profile_error', error: err });
+  });
+
+  it('allows patient and caretaker profiles', () => {
+    expect(
+      resolveUserAppGate({
+        hasSession: true,
+        profile: { app_role: 'patient' },
+        profileError: null,
+      }),
+    ).toEqual({ kind: 'user', appRole: 'patient' });
+    expect(
+      resolveUserAppGate({
+        hasSession: true,
+        profile: { app_role: 'caretaker' },
+        profileError: null,
+      }),
+    ).toEqual({ kind: 'user', appRole: 'caretaker' });
+  });
+
+  it('allows a missing profile row so patient signup is not blocked', () => {
+    expect(
+      resolveUserAppGate({
+        hasSession: true,
+        profile: null,
+        profileError: null,
+      }),
+    ).toEqual({ kind: 'user', appRole: null });
+  });
+
+  it('returns wrong_app_role for practitioner profiles', () => {
+    expect(
+      resolveUserAppGate({
+        hasSession: true,
+        profile: { app_role: 'practitioner' },
+        profileError: null,
+      }),
+    ).toEqual({ kind: 'wrong_app_role', appRole: 'practitioner' });
   });
 });

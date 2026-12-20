@@ -17,10 +17,7 @@ import {
 } from './symptom-preset-service';
 
 export type SymptomPresetEditorPageStatus =
-  | 'loading'
-  | 'ready'
-  | 'not_found'
-  | 'error';
+  'loading' | 'ready' | 'not_found' | 'error';
 
 function computeNextSortOrder(lines: PresetSymptomRow[]): number {
   if (lines.length === 0) {

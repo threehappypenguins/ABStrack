@@ -80,8 +80,7 @@ const VIDEO_MAX_DURATION_SECONDS = Math.floor(
 const SYMPTOM_MEDIA_THUMB_MAX_EDGE_PX = 480;
 
 type PhiSubjectWriteResolution =
-  | { ok: true; userId: string }
-  | { ok: false; message: string };
+  { ok: true; userId: string } | { ok: false; message: string };
 
 async function blobToJpegThumbnailBlob(
   blob: Blob,

@@ -20,10 +20,7 @@ import {
 } from './health-marker-preset-service';
 
 export type HealthMarkerPresetEditorPageStatus =
-  | 'loading'
-  | 'ready'
-  | 'not_found'
-  | 'error';
+  'loading' | 'ready' | 'not_found' | 'error';
 
 function computeNextSortOrder(lines: PresetHealthMarkerRow[]): number {
   if (lines.length === 0) {

@@ -6,7 +6,10 @@ export const VIDEO_THUMBNAIL_PLAYER_READY_TIMEOUT_MS = 15_000;
 /**
  * Minimal {@link VideoPlayer} surface needed to wait for thumbnail extraction.
  */
-export type VideoPlayerReadySource = Pick<VideoPlayer, 'status' | 'addListener'>;
+export type VideoPlayerReadySource = Pick<
+  VideoPlayer,
+  'status' | 'addListener'
+>;
 
 /**
  * Waits until a {@link VideoPlayer} created for thumbnail extraction has loaded its asset.

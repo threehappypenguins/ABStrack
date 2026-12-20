@@ -1,8 +1,10 @@
 'use client';
 
 import {
+  fetchProfileByUserId,
   hasMfaAssuranceAal2,
   parseAbstrackAccessTokenClaims,
+  parseProfileAppRole,
   signInWithEmailPassword,
   type Session,
 } from '@abstrack/supabase';
@@ -121,6 +123,8 @@ async function waitForSessionWithJwtAal2(
 
 /**
  * Practitioner email/password login with MFA step-up and optional device trust (browser storage).
+ * After password sign-in, `profiles.app_role` is checked first: patients and caretakers are sent to
+ * `/patients` so the app shell can show the wrong-account barrier instead of practitioner MFA.
  * Successful verification with “Remember this device” set to ask every time clears any stored
  * bundle so trust matches the choice for this sign-in. If there is no verified TOTP factor, any existing bundle
  * is cleared before redirecting to `/mfa` for TOTP enrollment so stale tokens are not kept in storage.
@@ -312,6 +316,20 @@ export default function LoginPage() {
       }
 
       sessionEstablishedAfterPassword = true;
+
+      const { data: profile, error: profileError } = await fetchProfileByUserId(
+        supabase,
+        user.id,
+      );
+      const appRole =
+        profileError || profile == null
+          ? null
+          : parseProfileAppRole(profile.app_role);
+      if (appRole !== 'practitioner') {
+        router.push('/patients');
+        router.refresh();
+        return;
+      }
 
       // Password-only sign-in is usually AAL1; patient routes require JWT `aal` aal2. Device-trust
       // restore runs only after the password grant via `tryRestoreTrustedMfaSession` — we do not

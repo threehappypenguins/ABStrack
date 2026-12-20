@@ -13,6 +13,7 @@ import {
   mapMfaVerifyErrorToUserMessage,
   normalizeTotpCode,
 } from '@/lib/mfa-user-messages';
+import { PractitionerUserWrongAccountBarrier } from '@/components/app-shell/PractitionerAccountGate';
 import { PractitionerSignOutButton } from '@/components/practitioner-sign-out-button';
 
 type TotpEnrollment = {
@@ -413,29 +414,7 @@ export default function MfaEnrollmentPage() {
   }
 
   if (gate.kind === 'wrong_app_role') {
-    return (
-      <div
-        id="practitioner-mfa"
-        className="mx-auto max-w-lg px-4 py-12 sm:px-6"
-        role="alert"
-      >
-        <h1 className="text-xl font-semibold text-app-ink">
-          Wrong account type for this app
-        </h1>
-        <p className="mt-3 text-sm text-app-muted">
-          This app is for healthcare practitioners. Your account is registered
-          as <span className="font-medium text-app-ink">{gate.appRole}</span>.
-          Use the patient or caretaker app instead.
-        </p>
-        <p className="mt-3 text-sm text-app-muted">
-          Sign out to use a different account, or open the patient or caretaker
-          app.
-        </p>
-        <div className="mt-6">
-          <PractitionerSignOutButton />
-        </div>
-      </div>
-    );
+    return <PractitionerUserWrongAccountBarrier appRole={gate.appRole} />;
   }
 
   const mfaAssuranceReady =

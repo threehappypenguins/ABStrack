@@ -22,8 +22,7 @@ export function normalizeEpisodeTemplateName(raw: string): string {
 }
 
 export type EpisodeTemplateNameValidation =
-  | { ok: true; name: string }
-  | { ok: false; message: string };
+  { ok: true; name: string } | { ok: false; message: string };
 
 /**
  * Validates a template name after {@link normalizeEpisodeTemplateName}.
@@ -84,8 +83,7 @@ export interface EpisodeTemplateWithPresetsRow extends EpisodeTemplateRow {
 }
 
 export type EpisodeTemplatePairValidation =
-  | { ok: true }
-  | { ok: false; message: string };
+  { ok: true } | { ok: false; message: string };
 
 /**
  * Ensures both preset ids are present before create/update (shared by web and mobile UIs).

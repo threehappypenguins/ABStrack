@@ -24,17 +24,15 @@ describe('isUserMfaDeviceTrustEnabled', () => {
   it('is disabled when the trust env var is unset', async () => {
     delete process.env['NEXT_PUBLIC_USER_MFA_DEVICE_TRUST'];
     delete process.env['NEXT_PUBLIC_USER_WEB_CSP_ENFORCE'];
-    const { isUserMfaDeviceTrustEnabled } = await import(
-      './user-mfa-device-trust'
-    );
+    const { isUserMfaDeviceTrustEnabled } =
+      await import('./user-mfa-device-trust');
     expect(isUserMfaDeviceTrustEnabled()).toBe(false);
   });
 
   it('is disabled when trust is explicitly false', async () => {
     process.env['NEXT_PUBLIC_USER_MFA_DEVICE_TRUST'] = 'false';
-    const { isUserMfaDeviceTrustEnabled } = await import(
-      './user-mfa-device-trust'
-    );
+    const { isUserMfaDeviceTrustEnabled } =
+      await import('./user-mfa-device-trust');
     expect(isUserMfaDeviceTrustEnabled()).toBe(false);
   });
 
@@ -42,9 +40,8 @@ describe('isUserMfaDeviceTrustEnabled', () => {
     process.env['NODE_ENV'] = 'development';
     process.env['NEXT_PUBLIC_USER_MFA_DEVICE_TRUST'] = 'true';
     delete process.env['NEXT_PUBLIC_USER_WEB_CSP_ENFORCE'];
-    const { isUserMfaDeviceTrustEnabled } = await import(
-      './user-mfa-device-trust'
-    );
+    const { isUserMfaDeviceTrustEnabled } =
+      await import('./user-mfa-device-trust');
     expect(isUserMfaDeviceTrustEnabled()).toBe(true);
   });
 
@@ -53,16 +50,14 @@ describe('isUserMfaDeviceTrustEnabled', () => {
     process.env['NEXT_PUBLIC_USER_MFA_DEVICE_TRUST'] = 'true';
     delete process.env['NEXT_PUBLIC_USER_WEB_CSP_ENFORCE'];
     jest.resetModules();
-    const { isUserMfaDeviceTrustEnabled } = await import(
-      './user-mfa-device-trust'
-    );
+    const { isUserMfaDeviceTrustEnabled } =
+      await import('./user-mfa-device-trust');
     expect(isUserMfaDeviceTrustEnabled()).toBe(false);
 
     process.env['NEXT_PUBLIC_USER_WEB_CSP_ENFORCE'] = 'true';
     jest.resetModules();
-    const { isUserMfaDeviceTrustEnabled: enabledWithCsp } = await import(
-      './user-mfa-device-trust'
-    );
+    const { isUserMfaDeviceTrustEnabled: enabledWithCsp } =
+      await import('./user-mfa-device-trust');
     expect(enabledWithCsp()).toBe(true);
   });
 });

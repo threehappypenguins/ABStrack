@@ -294,84 +294,88 @@ describe.skipIf(!presetIntegrationReady)(
       },
     );
 
-    describe('symptom preset — cross-user denial', { concurrent: false }, () => {
-      let victimPresetId: string;
+    describe(
+      'symptom preset — cross-user denial',
+      { concurrent: false },
+      () => {
+        let victimPresetId: string;
 
-      beforeAll(async () => {
-        const created = await createSymptomPreset(clientA, {
-          user_id: userAId,
-          name: `Victim preset ${suffix}`,
+        beforeAll(async () => {
+          const created = await createSymptomPreset(clientA, {
+            user_id: userAId,
+            name: `Victim preset ${suffix}`,
+          });
+          expect(created.ok).toBe(true);
+          if (!created.ok) {
+            throw new Error('setup victim preset failed');
+          }
+          victimPresetId = created.data.id;
+          const victimLine = await createPresetSymptom(clientA, {
+            preset_id: victimPresetId,
+            sort_order: 0,
+            symptom_name: 'Secret',
+            response_type: 'yes_no',
+          });
+          expect(victimLine.ok).toBe(true);
+          if (!victimLine.ok) {
+            throw new Error(
+              `setup victim preset line (createPresetSymptom): ${victimLine.error.message}`,
+            );
+          }
         });
-        expect(created.ok).toBe(true);
-        if (!created.ok) {
-          throw new Error('setup victim preset failed');
-        }
-        victimPresetId = created.data.id;
-        const victimLine = await createPresetSymptom(clientA, {
-          preset_id: victimPresetId,
-          sort_order: 0,
-          symptom_name: 'Secret',
-          response_type: 'yes_no',
+
+        it('hides other user preset from select by id', async () => {
+          const got = await getSymptomPresetById(clientB, victimPresetId);
+          expect(got.ok).toBe(true);
+          if (!got.ok) {
+            return;
+          }
+          expect(got.data).toBeNull();
         });
-        expect(victimLine.ok).toBe(true);
-        if (!victimLine.ok) {
-          throw new Error(
-            `setup victim preset line (createPresetSymptom): ${victimLine.error.message}`,
-          );
-        }
-      });
 
-      it('hides other user preset from select by id', async () => {
-        const got = await getSymptomPresetById(clientB, victimPresetId);
-        expect(got.ok).toBe(true);
-        if (!got.ok) {
-          return;
-        }
-        expect(got.data).toBeNull();
-      });
-
-      it('does not list other user presets', async () => {
-        const list = await listSymptomPresets(clientB);
-        expect(list.ok).toBe(true);
-        if (!list.ok) {
-          return;
-        }
-        expect(list.data.some((p) => p.id === victimPresetId)).toBe(false);
-      });
-
-      it('denies update of other user preset', async () => {
-        const up = await updateSymptomPreset(clientB, victimPresetId, {
-          name: 'pwned',
+        it('does not list other user presets', async () => {
+          const list = await listSymptomPresets(clientB);
+          expect(list.ok).toBe(true);
+          if (!list.ok) {
+            return;
+          }
+          expect(list.data.some((p) => p.id === victimPresetId)).toBe(false);
         });
-        expect(up.ok).toBe(false);
-        if (up.ok) {
-          return;
-        }
-        expect(['permission_denied', 'not_found']).toContain(up.error.code);
-      });
 
-      it('denies insert into other user preset lines', async () => {
-        const ins = await createPresetSymptom(clientB, {
-          preset_id: victimPresetId,
-          sort_order: 99,
-          symptom_name: 'Inject',
-          response_type: 'yes_no',
+        it('denies update of other user preset', async () => {
+          const up = await updateSymptomPreset(clientB, victimPresetId, {
+            name: 'pwned',
+          });
+          expect(up.ok).toBe(false);
+          if (up.ok) {
+            return;
+          }
+          expect(['permission_denied', 'not_found']).toContain(up.error.code);
         });
-        expect(ins.ok).toBe(false);
-      });
 
-      it('denies direct insert of other user_id on symptom_presets', async () => {
-        const { error } = await clientB.from('symptom_presets').insert({
-          user_id: userAId,
-          name: 'impersonation',
+        it('denies insert into other user preset lines', async () => {
+          const ins = await createPresetSymptom(clientB, {
+            preset_id: victimPresetId,
+            sort_order: 99,
+            symptom_name: 'Inject',
+            response_type: 'yes_no',
+          });
+          expect(ins.ok).toBe(false);
         });
-        expect(error).not.toBeNull();
-      });
 
-      afterAll(async () => {
-        await deleteSymptomPreset(clientA, victimPresetId);
-      });
-    });
+        it('denies direct insert of other user_id on symptom_presets', async () => {
+          const { error } = await clientB.from('symptom_presets').insert({
+            user_id: userAId,
+            name: 'impersonation',
+          });
+          expect(error).not.toBeNull();
+        });
+
+        afterAll(async () => {
+          await deleteSymptomPreset(clientA, victimPresetId);
+        });
+      },
+    );
 
     describe(
       'health marker preset — create, edit, delete, reorder',
@@ -477,148 +481,150 @@ describe.skipIf(!presetIntegrationReady)(
       'health marker preset — cross-user denial',
       { concurrent: false },
       () => {
-      let victimHId: string;
+        let victimHId: string;
 
-      beforeAll(async () => {
-        const created = await createHealthMarkerPreset(clientA, {
-          user_id: userAId,
-          name: `Victim HM ${suffix}`,
+        beforeAll(async () => {
+          const created = await createHealthMarkerPreset(clientA, {
+            user_id: userAId,
+            name: `Victim HM ${suffix}`,
+          });
+          expect(created.ok).toBe(true);
+          if (!created.ok) {
+            throw new Error('setup victim HM preset failed');
+          }
+          victimHId = created.data.id;
+          const victimHmLine = await createPresetHealthMarker(clientA, {
+            preset_id: victimHId,
+            sort_order: 0,
+            marker_kind: 'heart_rate',
+          });
+          expect(victimHmLine.ok).toBe(true);
+          if (!victimHmLine.ok) {
+            throw new Error(
+              `setup victim HM preset line (createPresetHealthMarker): ${victimHmLine.error.message}`,
+            );
+          }
         });
-        expect(created.ok).toBe(true);
-        if (!created.ok) {
-          throw new Error('setup victim HM preset failed');
-        }
-        victimHId = created.data.id;
-        const victimHmLine = await createPresetHealthMarker(clientA, {
-          preset_id: victimHId,
-          sort_order: 0,
-          marker_kind: 'heart_rate',
+
+        it('hides other user preset from select by id', async () => {
+          const got = await getHealthMarkerPresetById(clientB, victimHId);
+          expect(got.ok).toBe(true);
+          if (!got.ok) {
+            return;
+          }
+          expect(got.data).toBeNull();
         });
-        expect(victimHmLine.ok).toBe(true);
-        if (!victimHmLine.ok) {
-          throw new Error(
-            `setup victim HM preset line (createPresetHealthMarker): ${victimHmLine.error.message}`,
-          );
-        }
-      });
 
-      it('hides other user preset from select by id', async () => {
-        const got = await getHealthMarkerPresetById(clientB, victimHId);
-        expect(got.ok).toBe(true);
-        if (!got.ok) {
-          return;
-        }
-        expect(got.data).toBeNull();
-      });
-
-      it('denies update of other user preset', async () => {
-        const up = await updateHealthMarkerPreset(clientB, victimHId, {
-          name: 'pwned',
+        it('denies update of other user preset', async () => {
+          const up = await updateHealthMarkerPreset(clientB, victimHId, {
+            name: 'pwned',
+          });
+          expect(up.ok).toBe(false);
+          if (up.ok) {
+            return;
+          }
+          expect(['permission_denied', 'not_found']).toContain(up.error.code);
         });
-        expect(up.ok).toBe(false);
-        if (up.ok) {
-          return;
-        }
-        expect(['permission_denied', 'not_found']).toContain(up.error.code);
-      });
 
-      it('denies insert into other user preset lines', async () => {
-        const ins = await createPresetHealthMarker(clientB, {
-          preset_id: victimHId,
-          sort_order: 0,
-          marker_kind: 'weight',
+        it('denies insert into other user preset lines', async () => {
+          const ins = await createPresetHealthMarker(clientB, {
+            preset_id: victimHId,
+            sort_order: 0,
+            marker_kind: 'weight',
+          });
+          expect(ins.ok).toBe(false);
         });
-        expect(ins.ok).toBe(false);
-      });
 
-      afterAll(async () => {
-        await deleteHealthMarkerPreset(clientA, victimHId);
-      });
-    });
+        afterAll(async () => {
+          await deleteHealthMarkerPreset(clientA, victimHId);
+        });
+      },
+    );
 
     describe(
       'episode templates — CRUD and cross-user',
       { concurrent: false },
       () => {
-      let etSymptomId: string;
-      let etHmId: string;
-      let etTemplateId: string;
+        let etSymptomId: string;
+        let etHmId: string;
+        let etTemplateId: string;
 
-      beforeAll(async () => {
-        const sp = await createSymptomPreset(clientA, {
-          user_id: userAId,
-          name: `ET sym ${suffix}`,
+        beforeAll(async () => {
+          const sp = await createSymptomPreset(clientA, {
+            user_id: userAId,
+            name: `ET sym ${suffix}`,
+          });
+          expect(sp.ok).toBe(true);
+          if (!sp.ok) {
+            throw new Error(sp.error.message);
+          }
+          etSymptomId = sp.data.id;
+
+          const hm = await createHealthMarkerPreset(clientA, {
+            user_id: userAId,
+            name: `ET hm ${suffix}`,
+          });
+          expect(hm.ok).toBe(true);
+          if (!hm.ok) {
+            throw new Error(hm.error.message);
+          }
+          etHmId = hm.data.id;
+
+          const created = await createEpisodeTemplate(clientA, {
+            user_id: userAId,
+            name: `ABS Episode ${suffix}`,
+            symptom_preset_id: etSymptomId,
+            health_marker_preset_id: etHmId,
+          });
+          expect(created.ok).toBe(true);
+          if (!created.ok) {
+            throw new Error(created.error.message);
+          }
+          etTemplateId = created.data.id;
         });
-        expect(sp.ok).toBe(true);
-        if (!sp.ok) {
-          throw new Error(sp.error.message);
-        }
-        etSymptomId = sp.data.id;
 
-        const hm = await createHealthMarkerPreset(clientA, {
-          user_id: userAId,
-          name: `ET hm ${suffix}`,
+        it('lists episode template with nested preset names', async () => {
+          const list = await listEpisodeTemplates(clientA);
+          expect(list.ok).toBe(true);
+          if (!list.ok) {
+            return;
+          }
+          const found = list.data.find((r) => r.id === etTemplateId);
+          expect(found).toBeDefined();
+          expect(found?.symptom_preset.name).toContain(`ET sym ${suffix}`);
+          expect(found?.health_marker_preset.name).toContain(`ET hm ${suffix}`);
         });
-        expect(hm.ok).toBe(true);
-        if (!hm.ok) {
-          throw new Error(hm.error.message);
-        }
-        etHmId = hm.data.id;
 
-        const created = await createEpisodeTemplate(clientA, {
-          user_id: userAId,
-          name: `ABS Episode ${suffix}`,
-          symptom_preset_id: etSymptomId,
-          health_marker_preset_id: etHmId,
+        it('updates episode template', async () => {
+          const up = await updateEpisodeTemplate(clientA, etTemplateId, {
+            name: `Renamed ${suffix}`,
+          });
+          expect(up.ok).toBe(true);
+          if (!up.ok) {
+            return;
+          }
+          expect(up.data.name).toBe(`Renamed ${suffix}`);
         });
-        expect(created.ok).toBe(true);
-        if (!created.ok) {
-          throw new Error(created.error.message);
-        }
-        etTemplateId = created.data.id;
-      });
 
-      it('lists episode template with nested preset names', async () => {
-        const list = await listEpisodeTemplates(clientA);
-        expect(list.ok).toBe(true);
-        if (!list.ok) {
-          return;
-        }
-        const found = list.data.find((r) => r.id === etTemplateId);
-        expect(found).toBeDefined();
-        expect(found?.symptom_preset.name).toContain(`ET sym ${suffix}`);
-        expect(found?.health_marker_preset.name).toContain(`ET hm ${suffix}`);
-      });
-
-      it('updates episode template', async () => {
-        const up = await updateEpisodeTemplate(clientA, etTemplateId, {
-          name: `Renamed ${suffix}`,
+        it('hides other user template from get by id', async () => {
+          const got = await getEpisodeTemplateById(clientB, etTemplateId);
+          expect(got.ok).toBe(true);
+          if (!got.ok) {
+            return;
+          }
+          expect(got.data).toBeNull();
         });
-        expect(up.ok).toBe(true);
-        if (!up.ok) {
-          return;
-        }
-        expect(up.data.name).toBe(`Renamed ${suffix}`);
-      });
 
-      it('hides other user template from get by id', async () => {
-        const got = await getEpisodeTemplateById(clientB, etTemplateId);
-        expect(got.ok).toBe(true);
-        if (!got.ok) {
-          return;
-        }
-        expect(got.data).toBeNull();
-      });
+        it('deletes episode template', async () => {
+          const del = await deleteEpisodeTemplate(clientA, etTemplateId);
+          expect(del.ok).toBe(true);
+        });
 
-      it('deletes episode template', async () => {
-        const del = await deleteEpisodeTemplate(clientA, etTemplateId);
-        expect(del.ok).toBe(true);
-      });
-
-      afterAll(async () => {
-        await deleteSymptomPreset(clientA, etSymptomId);
-        await deleteHealthMarkerPreset(clientA, etHmId);
-      });
-    });
+        afterAll(async () => {
+          await deleteSymptomPreset(clientA, etSymptomId);
+          await deleteHealthMarkerPreset(clientA, etHmId);
+        });
+      },
+    );
   },
 );

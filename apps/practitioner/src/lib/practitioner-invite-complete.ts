@@ -15,8 +15,7 @@ function patientPractitionerEdgeFunctionsUrl(): string {
  * Result of calling **`finalizePractitionerInvite`** after the practitioner completes the email link.
  */
 export type CompletePractitionerInviteResult =
-  | { ok: true }
-  | { ok: false; message: string };
+  { ok: true } | { ok: false; message: string };
 
 /**
  * POST **`{ finalizePractitionerInvite: true, inviteId }`** to the patient practitioner Edge

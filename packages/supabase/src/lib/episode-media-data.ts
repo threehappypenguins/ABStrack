@@ -1084,8 +1084,7 @@ export async function removeEpisodeMediaStorageObjectPathsBestEffort(
  * Result of {@link removeEpisodeMediaStorageObjectPathsWithResult} (strict Storage `remove`, no throw).
  */
 export type RemoveEpisodeMediaStorageObjectPathsResult =
-  | { ok: true }
-  | { ok: false; error: PresetDataError };
+  { ok: true } | { ok: false; error: PresetDataError };
 
 /**
  * Deletes `episode-media` Storage objects for the given bucket-relative keys and reports whether
@@ -1117,8 +1116,7 @@ export async function removeEpisodeMediaStorageObjectPathsWithResult(
 }
 
 export type RemoveEpisodeMediaObjectsFromStorageResult =
-  | { ok: true }
-  | { ok: false; error: PresetDataError };
+  { ok: true } | { ok: false; error: PresetDataError };
 
 /**
  * Lists `episode_media` keys, then removes those objects from private Storage. Fails when listing

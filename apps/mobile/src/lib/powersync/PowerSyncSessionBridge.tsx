@@ -158,9 +158,9 @@ export function powerSyncOfflineReplicaReadsEnabled(
     (bridge.firstSyncLandingHydrated && bridge.firstSyncLandedOnDevice);
   return Boolean(
     bridge.powerSyncUrlConfigured &&
-      bridge.database &&
-      bridge.localSqliteInitialized &&
-      mirrorTrusted,
+    bridge.database &&
+    bridge.localSqliteInitialized &&
+    mirrorTrusted,
   );
 }
 
@@ -1150,9 +1150,7 @@ export function PowerSyncSessionBridge({
 
   // PowerSync typings omit `null`, but hooks treat a missing DB like "not configured" at runtime.
   return (
-    <PowerSyncContext.Provider
-      value={db as unknown as CommonPowerSyncDatabase}
-    >
+    <PowerSyncContext.Provider value={db as unknown as CommonPowerSyncDatabase}>
       <PowerSyncBridgeContext.Provider value={bridgeValue}>
         <PowerSyncManualResyncContext.Provider value={manualResyncContextValue}>
           {children}

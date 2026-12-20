@@ -14,14 +14,14 @@ jest.mock('react-native-worklets', () =>
 );
 
 jest.mock('react-native-reanimated', () => {
-  const reanimatedModule = require('react-native-reanimated/src/ReanimatedModule') as {
-    ReanimatedModule?: { setCSSEventHandler?: (handler: unknown) => void };
-  };
+  const reanimatedModule =
+    require('react-native-reanimated/src/ReanimatedModule') as {
+      ReanimatedModule?: { setCSSEventHandler?: (handler: unknown) => void };
+    };
   if (reanimatedModule.ReanimatedModule) {
     reanimatedModule.ReanimatedModule.setCSSEventHandler = () => undefined;
   }
   return require('react-native-reanimated/mock');
 });
-
 
 require('react-native-reanimated').setUpTests();

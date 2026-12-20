@@ -8,6 +8,7 @@ import { useAuth } from '@/lib/auth-provider';
 import { getPatientDataMfaBlockReason } from '@/lib/practitioner-patient-data-access';
 import { practitionerUserHasPasswordSignIn } from '@/lib/practitioner-password-sign-in';
 import { usePractitionerVerifiedTotpCount } from '@/lib/use-practitioner-verified-totp';
+import { PractitionerUserWrongAccountBarrier } from './app-shell/PractitionerAccountGate';
 import { PractitionerSignOutButton } from './practitioner-sign-out-button';
 
 const MFA_BLOCK_COPY = {
@@ -190,12 +191,7 @@ export function PractitionerPatientRoutesGate({
   }
 
   if (gate.kind === 'wrong_app_role') {
-    return (
-      <IdentityBarrier
-        title="Wrong account type for this app"
-        description={`This app is for healthcare practitioners. Your account is registered as ${gate.appRole}. Use the patient or caretaker app instead.`}
-      />
-    );
+    return <PractitionerUserWrongAccountBarrier appRole={gate.appRole} />;
   }
 
   if (gate.kind === 'practitioner') {

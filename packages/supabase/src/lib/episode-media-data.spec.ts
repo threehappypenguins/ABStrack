@@ -862,8 +862,7 @@ describe('uploadConfirmedEpisodeMedia', () => {
           /Secure media upload is unavailable/,
         );
         const cause = (result.error as Error & { cause?: unknown }).cause as
-          | { debugHint?: string }
-          | undefined;
+          { debugHint?: string } | undefined;
         expect(cause?.debugHint).toMatch(
           /react-native-get-random-values|Web Crypto/i,
         );
@@ -1240,8 +1239,7 @@ describe('uploadConfirmedEpisodeMedia', () => {
     expect(result.ok).toBe(true);
     expect(update).toHaveBeenCalledTimes(1);
     const patch = update.mock.calls[0] as unknown as
-      | [Record<string, unknown>]
-      | undefined;
+      [Record<string, unknown>] | undefined;
     expect(patch?.[0]).toBeDefined();
     expect(patch?.[0]).not.toHaveProperty('thumbnail_storage_key');
     expect(remove).toHaveBeenCalledWith(['u1/ep1/photo-old.jpg']);
@@ -1410,8 +1408,7 @@ describe('uploadConfirmedEpisodeMedia', () => {
       expect(result.error.code).toBe('permission_denied');
       expect(result.error.message).toMatch(/do not have permission/i);
       const cause = (result.error as Error & { cause?: unknown }).cause as
-        | { debugHint?: string }
-        | undefined;
+        { debugHint?: string } | undefined;
       expect(cause?.debugHint).toMatch(/episode-media bucket\/RLS policies/i);
     }
   });
@@ -1845,8 +1842,7 @@ describe('uploadConfirmedEpisodeMedia', () => {
       expect(result.error.code).toBe('network_error');
       expect(result.error.message).toMatch(/check your connection/i);
       const cause = (result.error as Error & { cause?: unknown }).cause as
-        | { debugHint?: string }
-        | undefined;
+        { debugHint?: string } | undefined;
       expect(cause?.debugHint).toMatch(/episode-media bucket\/RLS rules/i);
     }
   });

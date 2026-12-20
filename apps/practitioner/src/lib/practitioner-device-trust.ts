@@ -36,6 +36,7 @@ import {
 } from '@abstrack/supabase';
 
 import { markPractitionerSignOutPending } from './practitioner-sign-out-pending';
+import { resolvePractitionerLogoutRedirect } from './user-web-origin';
 
 type PractitionerBrowserClient = AbstrackSupabaseClient;
 
@@ -632,6 +633,39 @@ export function practitionerSignOutEverywhere(): void {
   const form = document.createElement('form');
   form.method = 'POST';
   form.action = '/api/auth/logout?scope=global';
+  form.setAttribute('aria-hidden', 'true');
+  form.style.display = 'none';
+  document.body.appendChild(form);
+  form.submit();
+}
+
+/**
+ * Ends the current practitioner session on the server (clears auth cookies) and follows the
+ * logout redirect. Use when leaving this origin, including patient/caretaker wrong-account
+ * logout. Unlike {@link practitionerSignOut}, this always clears cookies the user web app can
+ * also read on `localhost` (ports are not part of cookie scope).
+ *
+ * @param redirectTo - Optional allowlisted destination (`/login` or user-web `/login`).
+ */
+export function practitionerSignOutOnServer(redirectTo?: string): void {
+  if (typeof document === 'undefined') {
+    return;
+  }
+  markPractitionerSignOutPending();
+  clearMfaTrustBundle();
+  try {
+    clearSupabaseBrowserAuthStorage();
+  } catch {
+    // ignore
+  }
+  const next = resolvePractitionerLogoutRedirect(redirectTo);
+  const logoutUrl = new URL('/api/auth/logout', window.location.origin);
+  if (next !== '/login') {
+    logoutUrl.searchParams.set('next', next);
+  }
+  const form = document.createElement('form');
+  form.method = 'POST';
+  form.action = `${logoutUrl.pathname}${logoutUrl.search}`;
   form.setAttribute('aria-hidden', 'true');
   form.style.display = 'none';
   document.body.appendChild(form);

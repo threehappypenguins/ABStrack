@@ -8,8 +8,7 @@ const onAuthStateChangeMock = jest.fn();
 const unsubscribeMock = jest.fn();
 
 let authStateChangeHandler:
-  | ((event: 'SIGNED_IN' | 'SIGNED_OUT' | 'TOKEN_REFRESHED') => void)
-  | undefined;
+  ((event: 'SIGNED_IN' | 'SIGNED_OUT' | 'TOKEN_REFRESHED') => void) | undefined;
 
 jest.mock('./supabase/browser-client', () => ({
   createBrowserClient: () => ({
