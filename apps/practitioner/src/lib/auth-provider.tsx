@@ -174,6 +174,14 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     undefined,
   );
   const [profileError, setProfileError] = useState<Error | null>(null);
+  /** User id that {@link profile} / {@link profileError} belong to; `null` when signed out. */
+  const [profileUserId, setProfileUserId] = useState<string | null>(null);
+
+  const sessionUserId = session?.user?.id ?? null;
+  const profileMatchesSession =
+    sessionUserId != null && profileUserId === sessionUserId;
+  const profileForGate = profileMatchesSession ? profile : undefined;
+  const profileErrorForGate = profileMatchesSession ? profileError : null;
 
   const accessTokenClaims = useMemo(
     () => parseAbstrackAccessTokenClaims(session?.access_token),
@@ -184,15 +192,17 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     () =>
       resolvePractitionerAppGate({
         hasSession: Boolean(session?.user),
-        profile,
-        profileError,
+        profile: profileForGate,
+        profileError: profileErrorForGate,
         accessTokenClaims,
       }),
-    [session?.user, profile, profileError, accessTokenClaims],
+    [session?.user, profileForGate, profileErrorForGate, accessTokenClaims],
   );
 
   const identityLoading =
-    Boolean(session?.user) && profile === undefined && profileError === null;
+    Boolean(sessionUserId) &&
+    (!profileMatchesSession ||
+      (profile === undefined && profileError === null));
 
   const loading = authLoading || identityLoading;
   /** Drops stale verify completions after newer auth events or unmount. */
@@ -282,6 +292,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     if (!userId) {
       setProfile(undefined);
       setProfileError(null);
+      setProfileUserId(null);
       return;
     }
 
@@ -290,6 +301,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     const loadProfile = async () => {
       setProfile(undefined);
       setProfileError(null);
+      setProfileUserId(userId);
       const { data, error } = await fetchProfileByUserId(supabase, userId);
       if (cancelled) {
         return;
@@ -308,15 +320,18 @@ export function AuthProvider({ children }: { children: ReactNode }) {
               );
         setProfileError(err);
         setProfile(null);
+        setProfileUserId(userId);
         return;
       }
       if (data != null) {
         setProfile(data);
+        setProfileUserId(userId);
         return;
       }
       if (pendingInviteMetadataId !== '') {
         // Finalize runs on `/invite/join`; keep loading until profile exists.
         setProfile(undefined);
+        setProfileUserId(userId);
         return;
       }
       const { data: retry, error: retryErr } = await fetchProfileByUserId(
@@ -340,9 +355,11 @@ export function AuthProvider({ children }: { children: ReactNode }) {
               );
         setProfileError(err);
         setProfile(null);
+        setProfileUserId(userId);
         return;
       }
       setProfile(retry ?? null);
+      setProfileUserId(userId);
     };
 
     void loadProfile();

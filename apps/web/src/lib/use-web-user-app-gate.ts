@@ -48,6 +48,8 @@ export function useWebUserAppGate(): UserAppGate {
     { app_role: string } | null | undefined
   >(undefined);
   const [profileError, setProfileError] = useState<Error | null>(null);
+  /** User id that {@link profile} / {@link profileError} belong to; `null` when signed out. */
+  const [profileUserId, setProfileUserId] = useState<string | null>(null);
 
   useEffect(() => {
     if (authLoading) {
@@ -56,12 +58,14 @@ export function useWebUserAppGate(): UserAppGate {
     if (userId == null) {
       setProfile(undefined);
       setProfileError(null);
+      setProfileUserId(null);
       return;
     }
 
     let cancelled = false;
     setProfile(undefined);
     setProfileError(null);
+    setProfileUserId(userId);
 
     const loadProfile = async () => {
       const { data, error } = await fetchProfileByUserId(supabase, userId);
@@ -71,13 +75,16 @@ export function useWebUserAppGate(): UserAppGate {
       if (error) {
         setProfileError(toProfileError(error));
         setProfile(null);
+        setProfileUserId(userId);
         return;
       }
       if (data == null) {
         setProfile(null);
+        setProfileUserId(userId);
         return;
       }
       setProfile({ app_role: data.app_role });
+      setProfileUserId(userId);
     };
 
     void loadProfile();
@@ -91,9 +98,16 @@ export function useWebUserAppGate(): UserAppGate {
     return { kind: 'profile_loading' };
   }
 
+  // Session user can change before the profile effect runs; never reuse the previous role.
+  const profileMatchesSession = userId != null && profileUserId === userId;
+
+  if (userId != null && !profileMatchesSession) {
+    return { kind: 'profile_loading' };
+  }
+
   return resolveUserAppGate({
     hasSession: userId != null,
     profile: userId == null ? undefined : profile,
-    profileError,
+    profileError: profileMatchesSession ? profileError : null,
   });
 }

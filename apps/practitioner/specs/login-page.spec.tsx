@@ -402,6 +402,39 @@ describe('LoginPage MFA state machine', () => {
     expect(screen.queryByLabelText(/Authenticator code/i)).toBeNull();
   });
 
+  it('keeps practitioner MFA when the profile lookup fails', async () => {
+    const { client, mfa } = createLoginSupabaseMock({
+      profileError: { message: 'network down' },
+    });
+    mockedGetClient.mockReturnValue(client as never);
+
+    renderLogin();
+    await submitCredentials();
+
+    await waitFor(() => {
+      expect(screen.getByLabelText(/Authenticator code/i)).toBeTruthy();
+    });
+    expect(mockPush).not.toHaveBeenCalledWith('/patients');
+    expect(mfa.listFactors).toHaveBeenCalled();
+  });
+
+  it('keeps practitioner MFA enrollment when the profile row is missing', async () => {
+    const { client, mfa } = createLoginSupabaseMock({
+      appRole: null,
+      listFactors: { error: null, totp: [] },
+    });
+    mockedGetClient.mockReturnValue(client as never);
+
+    renderLogin();
+    await submitCredentials();
+
+    await waitFor(() => {
+      expect(mockPush).toHaveBeenCalledWith('/mfa');
+    });
+    expect(mockPush).not.toHaveBeenCalledWith('/patients');
+    expect(mfa.listFactors).toHaveBeenCalled();
+  });
+
   it('sends a patient account to the practitioner home barrier instead of MFA enrollment', async () => {
     const { client, mfa } = createLoginSupabaseMock({
       appRole: 'patient',
@@ -417,6 +450,7 @@ describe('LoginPage MFA state machine', () => {
     });
     expect(mockPush).not.toHaveBeenCalledWith('/mfa');
     expect(mfa.listFactors).not.toHaveBeenCalled();
+    expect(mockedClearBundle).toHaveBeenCalled();
   });
 
   it('redirects to practitioner home when there is no verified TOTP factor', async () => {

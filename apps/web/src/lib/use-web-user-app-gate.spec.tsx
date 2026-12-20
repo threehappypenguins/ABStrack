@@ -80,6 +80,46 @@ describe('useWebUserAppGate', () => {
     });
   });
 
+  it('does not reuse the previous user role when the session user changes', async () => {
+    fetchProfileByUserIdMock.mockResolvedValue({
+      data: { app_role: 'patient' },
+      error: null,
+    } as Awaited<ReturnType<typeof fetchProfileByUserId>>);
+
+    const { rerender } = render(<GateProbe />);
+
+    await waitFor(() => {
+      expect(readGate()).toEqual({ kind: 'user', appRole: 'patient' });
+    });
+
+    let resolvePractitioner:
+      | ((value: Awaited<ReturnType<typeof fetchProfileByUserId>>) => void)
+      | undefined;
+    fetchProfileByUserIdMock.mockImplementation(
+      () =>
+        new Promise((resolve) => {
+          resolvePractitioner = resolve;
+        }),
+    );
+
+    authState.session = { user: { id: 'user-2' } };
+    rerender(<GateProbe />);
+
+    expect(readGate()).toEqual({ kind: 'profile_loading' });
+
+    resolvePractitioner?.({
+      data: { app_role: 'practitioner' },
+      error: null,
+    } as Awaited<ReturnType<typeof fetchProfileByUserId>>);
+
+    await waitFor(() => {
+      expect(readGate()).toEqual({
+        kind: 'wrong_app_role',
+        appRole: 'practitioner',
+      });
+    });
+  });
+
   it('fails closed when the profile query errors', async () => {
     fetchProfileByUserIdMock.mockResolvedValue({
       data: null,
