@@ -1,54 +1,51 @@
-# Supabase Cloud — what you do, when (and notes for AI)
+# Supabase workflow — local Docker for development, Actions for hosted environments (and notes for AI)
 
-This project uses **Supabase Cloud** as the development database.
+**Development runs against the local Docker stack** ([DEV_SETUP.md §4](DEV_SETUP.md#4-local-docker-supabase-and-powersync)): `pnpm dlx supabase start` and `pnpm powersync:start`, with app env files pointing at `http://127.0.0.1:54321`. **Hosted environments** — **Supabase Cloud** (`dev` branch) and the **self-hosted** production stack (`main` branch) — are updated by **GitHub Actions on merge**, not by hand. This doc still covers the Cloud-specific pieces (Edge secrets, Auth redirect URLs, PowerSync Cloud) because those live in the hosted projects.
 
 ### For AI coding agents
 
-Follow **[AGENTS.md](../AGENTS.md)** (section **Correct flow for migrations and database.types.ts**). In short: edit migration SQL during review; **do not** hand-edit **`packages/supabase/src/lib/database.types.ts`**; after review, Sarah runs **`db push --remote`** then **`gen types typescript --remote`**, then commits the generated file with the migration. **`gen types` does not read `.sql` files**—only the live DB (`--remote` = cloud). On CLI v3, a bare **`db push`** / **`gen types`** targets the **local** stack.
+Follow **[AGENTS.md](../AGENTS.md)** (section **Correct flow for migrations and database.types.ts**). In short: edit migration SQL during review; **do not** hand-edit **`packages/supabase/src/lib/database.types.ts`**; apply the migration to the **local** stack (`db push`, bare), regenerate types from it (`gen types typescript --schema public`, bare), run Prettier, and Sarah commits the generated file with the migration. **`gen types` does not read `.sql` files**—only a live database, which is why the migration is applied to the local stack first. **No `--remote` command is part of the normal flow.** On CLI v3, bare `db push` / `db reset` / `gen types` / `functions serve` target the **local** stack; **`--remote`** and **`functions deploy`** target the **linked hosted** project.
 
-**Recommended setup (this repo):**
+**How this repo works:**
 
-1. **GitHub Actions** runs **`supabase db push --remote`** when changes land on **`dev`** (Supabase Cloud) and again on **`main`** (self-hosted via Tailscale)—so merged code and each environment stay aligned even if you forget a manual step. PR comment commands (`/ci`, `/infra-ci`, `/preview`) are listed in **[DEV_SETUP.md → PR comment commands](DEV_SETUP.md#pr-comment-commands)**.
-2. **GitHub Actions** runs **`powersync validate`** on **`/infra-ci`** (PRs into `dev`) and on merge to **`dev`**, then **`deploy sync-config`** to PowerSync Cloud on **`dev`**; merge to **`main`** deploys sync rules to self-hosted PowerSync—see **[PowerSync Sync Streams](#powersync-sync-streams-packagespowersyncsync-rulesyaml)** (secrets required).
-3. **GitHub Actions** deploys Edge Functions when **`supabase/functions/**`** (or related `config.toml` / workflow) changes: Cloud **`functions deploy`** on merge to **`dev`**, Tailscale **rsync** + **`docker compose restart functions`** on merge to **`main`**—see [`.github/workflows/supabase-edge-functions.yml`](../.github/workflows/supabase-edge-functions.yml) and **[DEV_SETUP.md → Supabase Edge Functions](DEV_SETUP.md#supabase-edge-functions-github-actions)**.
-4. **You manually** run **`db push --remote`** from your laptop **when needed** (usually **before merge**, on your feature branch) so cloud has the new migration **before** you run **`gen types typescript --remote`**. That lets you put **migration SQL + `database.types.ts` in one PR** without waiting for merge.
+1. **You (laptop, local stack):** write the migration, `db push` (or `db reset`) locally, regenerate **`database.types.ts`** locally, commit both.
+2. **GitHub Actions** runs **`supabase db push --remote`** when changes land on **`dev`** (Supabase Cloud) and again on **`main`** (self-hosted via Tailscale), then **verifies** (never commits) that committed `database.types.ts` matches the target database. PR comment commands (`/ci`, `/infra-ci`, `/preview`) are listed in **[DEV_SETUP.md → PR comment commands](DEV_SETUP.md#pr-comment-commands)**.
+3. **GitHub Actions** runs **`powersync validate`** on **`/infra-ci`** (PRs into `dev`) and on merge to **`dev`**, then **`deploy sync-config`** to PowerSync Cloud on **`dev`**; merge to **`main`** deploys sync rules to self-hosted PowerSync—see **[PowerSync Sync Streams](#powersync-sync-streams-packagespowersyncsync-rulesyaml)** (secrets required).
+4. **GitHub Actions** deploys Edge Functions when **`supabase/functions/**`** (or related `config.toml` / workflow) changes: Cloud **`functions deploy`** on merge to **`dev`**, Tailscale **rsync** + **`docker compose restart functions`** on merge to **`main`**—see [`.github/workflows/supabase-edge-functions.yml`](../.github/workflows/supabase-edge-functions.yml) and **[DEV_SETUP.md → Supabase Edge Functions](DEV_SETUP.md#supabase-edge-functions-github-actions)**.
 
-**Wait to `db push --remote` until the migration is stable (e.g. after Copilot / PR review).** Review tools often suggest edits to the same `supabase/migrations/*.sql` file. If you **`db push --remote` too early**, cloud records that migration version as **already applied**; changing the file in git does **not** automatically re-apply it. Safer habit: keep migration work in the PR, finish review-driven SQL tweaks, **then** run **`db push --remote`** once, **`gen types --remote`**, commit `database.types.ts`, and merge. See **[Revising a migration already pushed to cloud (development)](#revising-a-migration-already-pushed-to-cloud-development)** if you jumped the gun.
-
-**There is no requirement to run a local Supabase Docker stack** for this path—only the Supabase **CLI** (login + link + `db push --remote` + `gen types --remote`).
+**Manual `--remote` commands are optional** (for example an emergency fix you need on Cloud before merging). Do not run them while a migration is still being revised in review—see **[Revising a migration already pushed to cloud](#revising-a-migration-already-pushed-to-cloud-development)** if a hosted project already recorded an older draft.
 
 ---
 
 ## Ground rules (read first)
 
-| Fact                                            | Implication                                                                                                                                                                                                        |
-| ----------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| **Canonical DB is Supabase Cloud**              | `db push --remote` applies `supabase/migrations/` to your hosted project (CLI on your laptop **and/or** GitHub Actions on `main`).                                                                                 |
-| **`supabase db reset`** (no flags)              | Local Docker only (`supabase start`). Use **`supabase db reset --remote`** to wipe and re-apply migrations on the **linked cloud** project (see [CLI](https://supabase.com/docs/reference/cli/supabase-db-reset)). |
-| **`gen types typescript --remote` reads cloud** | It does not “read” new SQL from git until that SQL has been applied to cloud via **`db push --remote`**.                                                                                                           |
+| Fact                                           | Implication                                                                                                                                                                                               |
+| ---------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **Development DB is the local Docker stack**   | Bare `db push` / `db reset` / `gen types` act on it. Local Auth has email confirmation **on** (like Cloud); mail is in Mailpit (`http://127.0.0.1:54324`).                                                |
+| **Hosted DBs are updated by Actions on merge** | `db push --remote` runs on merge to `dev` (Cloud) and `main` (self-hosted). You normally never run it yourself.                                                                                           |
+| **`supabase db reset`** (no flags)             | Local Docker only. **`db reset --remote`** wipes and re-applies migrations on the **linked hosted** project (see [CLI](https://supabase.com/docs/reference/cli/supabase-db-reset))—avoid unless intended. |
+| **`gen types` reads a live database**          | It does not read new SQL from git. Apply the migration to the local stack first (`db push`), then generate. `--remote` would read the hosted DB instead.                                                  |
 
 ---
 
-## Recommended workflow: one PR (manual `db push --remote` + `gen types --remote`, CI as backstop)
+## Recommended workflow: one PR (local `db push` + local `gen types`, Actions on merge)
 
 Use this when you add or change **`supabase/migrations/*.sql`** and want **`database.types.ts` in the same PR**:
 
-1. **Supabase CLI once per machine:** `pnpm dlx supabase login` and `pnpm dlx supabase link --project-ref <project-ref>` (see [DEV_SETUP.md §5](DEV_SETUP.md#5-supabase-database-migrations-cloud-cli-and-ci)).
-2. **Commit** your new/edited migration file(s) on your branch.
-3. **When the SQL is ready to land** (after any Copilot or human review you care about), **apply migrations to cloud** from your laptop (same linked project as production/dev cloud):
+1. **Start the local stack** (once per session): `pnpm dlx supabase start` and `pnpm powersync:start` ([DEV_SETUP.md §4](DEV_SETUP.md#4-local-docker-supabase-and-powersync)).
+2. **Write or edit** your migration file(s) under `supabase/migrations/`.
+3. **Apply them locally:**
 
    ```bash
-   pnpm dlx supabase db push --remote
+   pnpm dlx supabase db push
    ```
 
-   Optional: `pnpm dlx supabase db push --dry-run --remote` first.
+   If you edited a migration the local DB already applied, replay from scratch with `pnpm dlx supabase db reset`, then `pnpm powersync:start` again (so `powersync_role` gets its local password).
 
-   **Avoid pushing too early** if you expect more edits to the same migration file—see the note at the top of this doc and **[Revising a migration already pushed to cloud (development)](#revising-a-migration-already-pushed-to-cloud-development)** below.
-
-4. **Regenerate types** (cloud now matches your migration):
+4. **Regenerate types** from the local stack:
 
    ```bash
-   pnpm dlx supabase gen types typescript --schema public --remote > packages/supabase/src/lib/database.types.ts
+   pnpm dlx supabase gen types typescript --schema public > packages/supabase/src/lib/database.types.ts
    pnpm exec prettier --write packages/supabase/src/lib/database.types.ts
    ```
 
@@ -58,14 +55,14 @@ Use this when you add or change **`supabase/migrations/*.sql`** and want **`data
 
    **Prettier for this file:** `.prettierrc.cjs` overrides **`packages/supabase/src/lib/database.types.ts`** only, using options from **`prettier.database-types.json`** (`semi: false`, `singleQuote: false`) so formatting matches `supabase gen types`. GitHub Actions formats compare files with [`tools/scripts/compare-database-types.sh`](../tools/scripts/compare-database-types.sh), which uses that same JSON with `--config`.
 
-   **Do not “fix” the generated file by hand** (for example removing `Insert`/`Update` fields for `GENERATED` columns or adding comments inside the `Database` type). The types check compares your committed file to **`supabase gen types typescript`** against the local stack; manual edits that do not match the CLI will fail CI. Use wrapper types in application code when you need stricter insert/update shapes (see `packages/supabase/src/lib/health-markers-db-write-types.ts` for `health_markers`).
+   **Do not “fix” the generated file by hand** (for example removing `Insert`/`Update` fields for `GENERATED` columns or adding comments inside the `Database` type). The types check compares your committed file to **`supabase gen types typescript`** against a stack built from the migrations; manual edits that do not match the CLI will fail CI. Use wrapper types in application code when you need stricter insert/update shapes (see `packages/supabase/src/lib/health-markers-db-write-types.ts` for `health_markers`).
 
-5. **Commit** `packages/supabase/src/lib/database.types.ts` and **open / update your PR** with both files.
-6. **Merge to `main`.** GitHub Actions runs **`db push --remote` again**; for migrations you already applied, that is typically a **no-op**. The workflow then **verifies** that committed `database.types.ts` matches **`gen types --remote`** output—if something drifted, fix and push.
+   To check without overwriting, generate to a temp file and compare: `bash tools/scripts/compare-database-types.sh packages/supabase/src/lib/database.types.ts <generated-file>`.
 
-**Why manual `db push --remote` before merge?** So cloud is updated **before** `--remote` typegen. If you only relied on CI `db push --remote` after merge, `--remote` typegen could not reflect the new schema until after merge—splitting migration and types across PRs.
+5. **Commit** the migration(s) and `packages/supabase/src/lib/database.types.ts` and open / update your PR.
+6. **Merge.** On merge to **`dev`**, Actions runs **`db push --remote`** against Supabase Cloud and **verifies** committed types against it; on merge to **`main`** the same happens for the self-hosted stack. If verification fails, regenerate locally and push a fix.
 
-**You still keep GitHub Actions** so **`main`** stays the source of truth: merges you make without a laptop `db push --remote` (e.g. hotfix) still apply pending migrations from git to cloud.
+**Why local typegen is enough:** the local stack has the same migrations applied, so its generated types match what the hosted databases will have after the merge workflow. There is no need to touch a hosted project before merge.
 
 ---
 
@@ -134,9 +131,9 @@ If cleanup from an app or Studio session fails, check the exact error from `char
 
 ---
 
-## If you skip laptop `db push --remote` before merge
+## If you need a migration on Cloud before merge (optional)
 
-Then the migration hits cloud when **CI runs `db push --remote` on `main`** after merge. **`gen types --remote`** only works **after** that. You would need to **regenerate types and commit** in a **follow-up** commit (or PR) unless the [PR types workflow](../.github/workflows/supabase-db-types-pr.yml) already forced an updated file via its Docker-based check.
+The normal flow needs nothing on Cloud until merge. If you genuinely need it earlier (for example a hotfix you want to verify on Cloud), run **`pnpm dlx supabase db push --remote`** yourself from the repo root, linked to the project. Do not do this while the migration is still being revised in review: Cloud records the version as applied and will not re-apply an edited file (see **[Revising a migration already pushed to cloud](#revising-a-migration-already-pushed-to-cloud-development)**).
 
 ---
 
@@ -144,7 +141,7 @@ Then the migration hits cloud when **CI runs `db push --remote` on `main`** afte
 
 1. **GitHub Actions:** repository secrets for [`.github/workflows/supabase-migrations.yml`](../.github/workflows/supabase-migrations.yml)—see [DEV_SETUP.md §5](DEV_SETUP.md#5-supabase-database-migrations-cloud-cli-and-ci) (`SUPABASE_ACCESS_TOKEN`, `SUPABASE_PROJECT_ID`, `SUPABASE_DB_PASSWORD`).
 2. **GitHub Actions (PowerSync):** optional but recommended if you use PowerSync Cloud—secrets for [`.github/workflows/powersync-sync-config.yml`](../.github/workflows/powersync-sync-config.yml)—see [DEV_SETUP.md → PowerSync sync config](DEV_SETUP.md#powersync-sync-config-github-actions).
-3. **Your laptop (for the recommended migration flow):** `pnpm dlx supabase login`, `pnpm dlx supabase link --project-ref <project-ref>`.
+3. **Your laptop:** Docker + the local stack ([DEV_SETUP.md §4](DEV_SETUP.md#4-local-docker-supabase-and-powersync)). `pnpm dlx supabase login` / `link --project-ref <project-ref>` are only needed for the optional manual `--remote` commands.
 
 ---
 
@@ -200,7 +197,7 @@ Do **not** put `ABSTRACK_CARETAKER_INVITE_*` in `apps/web/.env.local`; nothing i
 
 ### Order of operations (cloud)
 
-1. Apply the migration that creates **`public.caretaker_invites`** (same as any other migration): **`pnpm dlx supabase db push --remote`** when you are ready (see [Recommended workflow](#recommended-workflow-one-pr-manual-db-push--gen-types-ci-as-backstop) above), then regenerate types if you use them for that table.
+1. Apply the migration that creates **`public.caretaker_invites`** (same as any other migration): **`pnpm dlx supabase db push`** on your local stack (see [Recommended workflow](#recommended-workflow-one-pr-local-db-push--local-gen-types-actions-on-merge) above); Actions apply it to hosted environments on merge. Regenerate types locally if you use them for that table.
 2. Configure caretaker invite secrets and Auth redirect URLs as in **[Caretaker invite: Supabase checklist (mobile-primary)](#caretaker-invite-supabase-checklist-mobile-primary)** above.
 3. **Deploy the function** from the repo root (after login + link if using CLI):
 
@@ -286,13 +283,13 @@ Patients invite healthcare practitioners from **user web** (`apps/web` Settings)
 1. **`ABSTRACK_PRACTITIONER_INVITE_REDIRECT_TO`** — optional. When non-empty after trim, used **verbatim** as Auth **`redirectTo`** (must be listed under **Authentication → URL Configuration → Redirect URLs**). Example: `https://practitioner.example.com/auth/callback?next=/invite/join`. If you previously set `next=/`, update the secret to **`next=/invite/join`** (or clear the secret and use **`ABSTRACK_PRACTITIONER_INVITE_WEB_ORIGIN`** so the Edge function builds the URL). The practitioner Next app mirrors user web: **`src/proxy.ts`** (Next.js 16 proxy) rewrites implicit returns to **`/auth/callback/fragment`**, **`app/auth/callback/route.ts`** exchanges PKCE **`?code=`** on the server, and **`app/auth/callback/fragment/page.tsx`** completes **`#access_token=`** sessions in the browser.
 2. **`ABSTRACK_PRACTITIONER_INVITE_WEB_ORIGIN`** — used **only** when **`ABSTRACK_PRACTITIONER_INVITE_REDIRECT_TO`** is unset/empty. Must be an absolute **`http://` or `https://`** origin (trailing slashes trimmed). The function builds **`{origin}/auth/callback?next=/invite/join`** (post-invite landing at **`/invite/join`**: finalize invite, then **Go to patient workspace** for magic-link sign-in, or optional **Create a password** → TOTP on **`/`** only if a password is saved).
 
-**Database:** apply migrations **`20260514120000_practitioner_access_service_role_edge.sql`** (**`service_role`** INSERT/UPDATE on **`practitioner_access`**, **`list_practitioner_auth_emails_for_patient_grants`**), **`20260515180000_practitioner_invites.sql`** (**`practitioner_invites`**, **`stamp_practitioner_invite_pre_send`**), **`20260516200000_practitioner_access_last_invite_email_sent_at.sql`** (**`practitioner_access.last_invite_email_sent_at`**, **`stamp_practitioner_access_last_invite_email_sent_at`**), and **`20260517120000_practitioner_mfa_aal2_password_sign_in_only.sql`** (**`user_has_practitioner_access`**: AAL2 only when **`abstrack_practitioner_password_set`**) with your normal **`db push --remote`** flow before relying on the function in cloud.
+**Database:** apply migrations **`20260514120000_practitioner_access_service_role_edge.sql`** (**`service_role`** INSERT/UPDATE on **`practitioner_access`**, **`list_practitioner_auth_emails_for_patient_grants`**), **`20260515180000_practitioner_invites.sql`** (**`practitioner_invites`**, **`stamp_practitioner_invite_pre_send`**), **`20260516200000_practitioner_access_last_invite_email_sent_at.sql`** (**`practitioner_access.last_invite_email_sent_at`**, **`stamp_practitioner_access_last_invite_email_sent_at`**), and **`20260517120000_practitioner_mfa_aal2_password_sign_in_only.sql`** (**`user_has_practitioner_access`**: AAL2 only when **`abstrack_practitioner_password_set`**) with the normal flow (local `db push`; Actions apply them to hosted environments on merge) before relying on the function there.
 
-**Deploy** (repo root, linked project):
+**Local:** the local stack serves this function; run **`pnpm dlx supabase functions serve`** (long-running, leave it open) to hot-reload edits.
 
-```bash
-pnpm dlx supabase functions deploy patient-practitioner-access
-```
+**Hosted deploy:** the **`supabase-edge-functions`** workflow deploys it on merge (Cloud on `dev`, self-hosted on `main`). `supabase functions deploy` is **remote-only** (linked project); run it by hand only if you want Cloud updated before merge: `pnpm dlx supabase functions deploy patient-practitioner-access`.
+
+**Resend after the invite link was already opened:** `inviteUserByEmail` cannot run again once the invitee’s Auth user is confirmed. For a pending invite whose Auth user metadata `abstrack_practitioner_invite_id` matches and that has no active grant, the resend sends a **sign-in (magic) link** to the same `redirectTo` instead, so they can finish **`/invite/join`**.
 
 **Supabase config:** `supabase/config.toml` sets **`verify_jwt = false`** for this function; the handler validates the Bearer session. **Patient** routes (list, invite, resend, revoke, cancel pending) require **`profiles.app_role = patient`**; **finalize** uses a **practitioner** session.
 
@@ -301,22 +298,22 @@ pnpm dlx supabase functions deploy patient-practitioner-access
 ## Day-to-day: no database work
 
 - Ordinary app code: no Supabase CLI.
-- Env files point at cloud (DEV_SETUP §3).
+- Env files point at the local stack (`http://127.0.0.1:54321`; DEV_SETUP §3–§4). Keep Docker running (`pnpm dlx supabase start`, `pnpm powersync:start`).
 
 ---
 
 ## Types file: no bot
 
-| What                           | Who / what                                                                                                                                            |
-| ------------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------- |
-| **`database.types.ts` in git** | **You** regenerate with **`gen types --remote`** + Prettier and **commit**. Nothing auto-commits.                                                     |
-| **Verify on `main`**           | After CI `db push --remote`, the workflow **diffs** committed types vs `--remote` output; **fails** if they differ (run the regen commands and push). |
+| What                           | Who / what                                                                                                                                                           |
+| ------------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **`database.types.ts` in git** | **You** regenerate with bare **`gen types`** (local stack) + Prettier and **commit**. Nothing auto-commits.                                                          |
+| **Verify on merge**            | After Actions `db push --remote` on `dev` / `main`, the workflow **diffs** committed types vs the target DB; **fails** if they differ (regenerate locally and push). |
 
 ---
 
 ## After you change migrations or `database.types.ts`: check the TypeScript package
 
-**`db push --remote` and `gen types --remote` only refresh the schema snapshot.** They do **not** compile or test **`@abstrack/supabase`** (clients, auth, queries). After any migration/typegen work—or before you push a PR that touches `packages/supabase`—run:
+**`db push` and `gen types` only refresh the schema snapshot.** They do **not** compile or test **`@abstrack/supabase`** (clients, auth, queries). After any migration/typegen work—or before you push a PR that touches `packages/supabase`—run:
 
 ```bash
 pnpm exec nx run supabase:lint
@@ -357,7 +354,7 @@ App env templates (`apps/web`, `apps/practitioner`) document `SUPABASE_SECRET_KE
 
 ## PR check (Supabase in Docker on GitHub runners only)
 
-[`.github/workflows/supabase-db-types-pr.yml`](../.github/workflows/supabase-db-types-pr.yml) runs `supabase db start` / `db reset` **on the CI machine** (Docker on the runner) and compares types to your committed file. That is **not** “local Supabase on your laptop”; it is an automated check in GitHub. It does **not** replace the recommended **`db push --remote` + `gen types --remote`** flow on your side when you change migrations.
+[`.github/workflows/supabase-db-types-pr.yml`](../.github/workflows/supabase-db-types-pr.yml) runs `supabase db start` / `db reset` **on the CI machine** (Docker on the runner) and compares types to your committed file. That is **not** “local Supabase on your laptop”; it is an automated check in GitHub. It does **not** replace running **`db push`** and **`gen types`** against your **local** stack when you change migrations.
 
 ---
 
@@ -494,31 +491,31 @@ Disabling PowerSync Cloud does **not** change Supabase schema or RLS. Web apps w
 
 ---
 
-## Cloud-only development (no Docker on your machine)
+## Local Docker development
 
-**You do not need Docker** for the recommended path—only **`db push --remote`** and **`gen types --remote`** against Supabase Cloud. **Docker** in this repo only appears **inside** certain GitHub Actions jobs, not as a requirement for your computer.
+**Docker is required on your machine** for day-to-day work: Supabase (`pnpm dlx supabase start`) and PowerSync (`pnpm powersync:start`). Setup, URLs, Mailpit, and Android/phone notes: **[DEV_SETUP.md §4](DEV_SETUP.md#4-local-docker-supabase-and-powersync)**. Docker also runs inside some GitHub Actions jobs (the types check), which is separate.
 
 ---
 
 ## Instructions for AI assistants (Cursor, Copilot, etc.)
 
-1. **Assume Supabase Cloud** for development—not `supabase start` on Sarah’s laptop unless she says so.
+1. **Assume the local Docker stack** for development. Hosted environments (Supabase Cloud on `dev`, self-hosted on `main`) are updated by GitHub Actions on merge. **Never run `--remote` commands or `functions deploy`** for Sarah.
 
-2. **Recommended migration flow for Sarah:** when changing **`supabase/migrations/`**, tell her—in the **same message**—to **`db push --remote`** to cloud **only when the migration SQL is stable** (e.g. after Copilot/PR review), **then** **`gen types --remote`** + Prettier **then** commit **both** migration and `packages/supabase/src/lib/database.types.ts` **before** or as part of merge (see **Recommended workflow** and **Revising a migration already pushed** above). **GitHub Actions** still runs `db push --remote` on `main` as a backstop. **Do not** imply she must `db push --remote` immediately on first draft if reviews may rewrite the same file.
+2. **Migration flow for Sarah:** change **`supabase/migrations/`**, apply with bare **`db push`** (or `db reset`) on the **local** stack, regenerate with bare **`gen types typescript --schema public`** + Prettier, and she commits **both** the migration and `packages/supabase/src/lib/database.types.ts` (see **Recommended workflow** above). Actions apply the migration to hosted environments on merge and verify the types.
 
-   **Critical review-phase rule:** while Sarah is still iterating on Copilot/PR review feedback, assume migrations have **not** been pushed yet and **modify existing migration file(s) only**. **Do not create new migration files during review iterations** unless Sarah explicitly asks.
+   **Review-phase rule:** while Sarah is still iterating on Copilot/PR review feedback, **modify existing migration file(s) only**. **Do not create new migration files during review iterations** unless Sarah explicitly asks. Replay locally with `db reset` if needed.
 
-3. **Do not confuse reset targets:** plain **`supabase db reset`** is local Docker only; **`supabase db reset --remote`** resets the linked cloud project.
+3. **Do not confuse reset targets:** plain **`supabase db reset`** is local Docker only; **`supabase db reset --remote`** resets a hosted project.
 
-4. **Say explicitly** when she must use **her terminal** (CLI login, link, `db push --remote`, `gen types --remote`) vs what CI does after merge.
+4. **Say explicitly** when she must use **her terminal** (local stack restart, `db push`, `gen types`) vs what Actions do after merge. Remind her that **`supabase/config.toml` changes require `supabase stop` + `supabase start`**.
 
 5. **Do not** imply a bot commits `database.types.ts`.
 
 6. **Ask before changing** `.github/workflows/*` deployment or secrets without her approval (PowerSync sync deploy is documented in **PowerSync Sync Streams** above and uses **`powersync-sync-config.yml`**).
 
-7. When **`database.types.ts`** or **`supabase/migrations/`** are involved, point to **`gen types --remote`** + Prettier (see **Recommended workflow** above) and that **[`.github/workflows/supabase-migrations.yml`](../.github/workflows/supabase-migrations.yml)** verifies on `main` after `db push --remote`. **Do not** suggest Docker on her laptop unless she asks.
+7. When **`database.types.ts`** or **`supabase/migrations/`** are involved, point to the local **`gen types`** + Prettier flow above and that **[`.github/workflows/supabase-migrations.yml`](../.github/workflows/supabase-migrations.yml)** verifies on merge after `db push --remote`. Verifying types read-only against the local stack (generate to a temp file, run `tools/scripts/compare-database-types.sh`) is fine for agents.
 
-8. **Mobile “not writing to the database” / PowerSync / offline sync:** Do **not** assume an app regression first. Ask Sarah to walk through **[PowerSync Cloud project disabled or re-enabled (free tier)](#powersync-cloud-project-disabled-or-re-enabled-free-tier)** — especially **`EXPO_PUBLIC_POWERSYNC_URL`** (current instance URL after any re-enable), **PowerSync Dashboard Client Auth** (JWKS + JWT Audience, or legacy **Use Supabase Auth** + Supabase JWT secret aligned with the same project), **sync-rules deploy**, and **one online first sync** on the device. Web can write to Supabase while mobile does not if only PowerSync is misconfigured.
+8. **Mobile “not writing to the database” / PowerSync / offline sync:** Do **not** assume an app regression first. For local development, check the local stack and PowerSync (`pnpm dlx supabase start`, `pnpm powersync:start`, `EXPO_PUBLIC_POWERSYNC_URL`) per [DEV_SETUP.md §4](DEV_SETUP.md#4-local-docker-supabase-and-powersync). For hosted/Cloud builds, ask Sarah to walk through **[PowerSync Cloud project disabled or re-enabled (free tier)](#powersync-cloud-project-disabled-or-re-enabled-free-tier)** — especially **`EXPO_PUBLIC_POWERSYNC_URL`** (current instance URL after any re-enable), **PowerSync Dashboard Client Auth** (JWKS + JWT Audience, or legacy **Use Supabase Auth** + Supabase JWT secret aligned with the same project), **sync-rules deploy**, and **one online first sync** on the device. Web can write to Supabase while mobile does not if only PowerSync is misconfigured.
 
 ---
 

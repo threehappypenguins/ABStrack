@@ -21,47 +21,47 @@ Supabase moved to **publishable** (`sb_publishable_…`) and **secret** (`sb_sec
 
 If you almost reached for `SUPABASE_SERVICE_ROLE_KEY`, legacy JWT **anon** or **service_role** key env vars, or any other **deprecated** Supabase Data API surface: **stop**, open MCP or those links, and implement the **non-deprecated** path (`sb_publishable_…` / `sb_secret_…`, Edge **`SUPABASE_SECRET_KEYS`**, etc.).
 
-## Never run Git or Supabase database commands on Sarah’s behalf
+## Never run Git or hosted-Supabase commands on Sarah’s behalf
 
-**Do not** run **`git commit`**, **`git push`**, **`git merge`**, or any other **Git** command that updates history or remotes. **Do not** run **`pnpm dlx supabase db push --remote`**, **`supabase migration repair --remote`**, or any command that **applies migrations** or **mutates migration history** on her linked/cloud project. **Do not** perform **releases**, **tags**, or **PR merges** for her.
+**Do not** run **`git commit`**, **`git push`**, **`git merge`**, or any other **Git** command that updates history or remotes. **Do not** run **`pnpm dlx supabase db push --remote`**, **`supabase migration repair --remote`**, **`supabase functions deploy`**, **`supabase secrets set`**, or any command that **applies migrations**, **deploys**, or **mutates migration history or config** on a **hosted** project (Supabase Cloud or the self-hosted production stack). **Do not** perform **releases**, **tags**, or **PR merges** for her.
 
-Sarah alone decides when schema hits cloud, when history is rewritten, and when work is published. **Instruct her** to run the exact commands from **[docs/SUPABASE_CLOUD_DEVELOPER.md](docs/SUPABASE_CLOUD_DEVELOPER.md)** (or Git docs) when something must happen in **her** terminal or on **GitHub**—do not execute those steps yourself unless she **explicitly** asks you to run a **specific** command in chat.
+Sarah alone decides when anything hits a hosted environment, when history is rewritten, and when work is published. **Instruct her** to run the exact commands from **[docs/SUPABASE_CLOUD_DEVELOPER.md](docs/SUPABASE_CLOUD_DEVELOPER.md)** (or Git docs) when something must happen in **her** terminal or on **GitHub**—do not execute those steps yourself unless she **explicitly** asks you to run a **specific** command in chat.
 
-## Supabase: cloud + CLI on Sarah’s machine for migrations
+**Local-only Supabase commands are allowed** (they only touch the Docker stack on her laptop): bare **`pnpm dlx supabase db push`**, **`db reset`**, **`gen types typescript --schema public`** (no `--remote`) to a temp file for comparison, **`supabase status`**, and reading local container logs. Still do not overwrite **`database.types.ts`** by hand, and tell her when a restart of her local stack is needed.
 
-**Sarah uses Supabase Cloud.** **GitHub Actions** runs **`supabase db push`** when code merges to **`main`** (backstop: `main` and cloud stay aligned).
+## Supabase: local Docker for development, Actions for hosted environments
 
-Details: **[docs/SUPABASE_CLOUD_DEVELOPER.md](docs/SUPABASE_CLOUD_DEVELOPER.md)**.
+**Day-to-day development runs against the local Docker stack** (`pnpm dlx supabase start` + `pnpm powersync:start`; see **[docs/DEV_SETUP.md §4](docs/DEV_SETUP.md#4-local-docker-supabase-and-powersync)**). App env files point at `http://127.0.0.1:54321`. Local Auth mirrors Cloud (email confirmation **on**; mail in Mailpit at `http://127.0.0.1:54324`); local Edge Functions are served by the stack or **`pnpm dlx supabase functions serve`**.
 
-- **`supabase db reset`** (no flags) is **local Docker only** (`supabase start`). **`supabase db reset --remote`** resets the **linked cloud** project per [Supabase CLI](https://supabase.com/docs/reference/cli/supabase-db-reset).
+**Hosted environments are updated by GitHub Actions on merge**, not by hand: merge to **`dev`** → Supabase Cloud (`db push --remote`, `functions deploy`, PowerSync Cloud sync config); merge to **`main`** → self-hosted production. Details: **[docs/SUPABASE_CLOUD_DEVELOPER.md](docs/SUPABASE_CLOUD_DEVELOPER.md)**.
+
+- On CLI v3, **bare** `db push`, `db reset`, `gen types`, and `functions serve` target the **local** stack. **`--remote`** (and **`functions deploy`**, which is remote-only) target the **linked hosted** project.
 - **`database.types.ts` is not auto-committed** by any bot.
 
 ### Correct flow for migrations and database.types.ts (agents: follow this)
 
-1. **Change `supabase/migrations/*.sql` only.** Do **not** edit **`packages/supabase/src/lib/database.types.ts`** to “match” new tables/columns or to fix TypeScript before generation—that file is **only** the output of **`supabase gen types`** (see step 4).
-2. **Push and finish reviews** (Copilot, humans). Revise the **same migration file(s)** as needed. **Do not create a new migration file during review iterations** unless Sarah explicitly asks. Assume migrations are **not pushed to cloud yet** until Sarah says she is done reviewing and ready. Still **do not** hand-edit `database.types.ts`.
-3. **After reviews are done**, Sarah runs **`db push --remote`** and **`gen types typescript --remote`** in **her** terminal (see commands below). **`--remote` reads Supabase Cloud**; it does **not** read migration files from git, so types cannot honestly reflect new SQL until it is applied to the linked project. On CLI v3, a bare **`db push`** / **`gen types`** targets the **local** stack.
-4. **Regenerated `database.types.ts`** is committed **with** the migration(s), then the PR merges.
+1. **Change `supabase/migrations/*.sql` only.** Do **not** edit **`packages/supabase/src/lib/database.types.ts`** to “match” new tables/columns or to fix TypeScript before generation—that file is **only** the output of **`supabase gen types`** (see step 3).
+2. **Apply the migration to the local stack** (`pnpm dlx supabase db push`, or `db reset` for a clean replay) and iterate. During review (Copilot, humans) revise the **same migration file(s)**; **do not create a new migration file during review iterations** unless Sarah explicitly asks. If a local DB already applied an older draft of the file, use `db reset` locally—hosted environments are untouched until merge.
+3. **Regenerate types from the local stack** (bare `gen types`, no `--remote`) once the SQL is settled, then run Prettier (commands below). **Sarah commits** the migration(s) + regenerated **`database.types.ts`** together.
+4. **On merge**, Actions apply the migration to the hosted environment and **verify** (not commit) that the committed types match. **No manual `--remote` step is required.**
 
-**Never hand-edit `database.types.ts`:** no adding columns, no deleting `Insert`/`Update` keys, no comments inside the `Database` type. CI diffs it to **`gen types`** against the local stack; manual edits cause failures and confusion. For stricter write shapes, use **`@abstrack/types`** and wrappers such as **`packages/supabase/src/lib/health-markers-db-write-types.ts`**.
+**Never hand-edit `database.types.ts`:** no adding columns, no deleting `Insert`/`Update` keys, no comments inside the `Database` type. CI diffs it to **`gen types`** against a CI Docker stack built from the migrations; manual edits cause failures and confusion. For stricter write shapes, use **`@abstrack/types`** and wrappers such as **`packages/supabase/src/lib/health-markers-db-write-types.ts`**.
 
-If app code needs new DB fields before Sarah regenerates types, use those wrappers or narrow types in **non-generated** files—**not** a patched `database.types.ts`.
+If app code needs new DB fields before types are regenerated, use those wrappers or narrow types in **non-generated** files—**not** a patched `database.types.ts`.
 
-### When you MUST tell Sarah to run commands (migrations / types)
+### When to tell Sarah to run commands (migrations / types)
 
-**Do not** tell her to **`db push --remote`** or run **`--remote`** typegen while she is still in review unless she says she is ready.
-
-When schema work is settled, tell her to run **from the repo root** (after `login` + `link`):
+When schema work is settled, tell her to run **from the repo root** (local stack running):
 
 ```bash
-pnpm dlx supabase db push --remote
-pnpm dlx supabase gen types typescript --schema public --remote > packages/supabase/src/lib/database.types.ts
+pnpm dlx supabase db push
+pnpm dlx supabase gen types typescript --schema public > packages/supabase/src/lib/database.types.ts
 pnpm exec prettier --write packages/supabase/src/lib/database.types.ts
 ```
 
 (`database.types.ts` uses **`prettier.database-types.json`** via `.prettierrc.cjs` — see **SUPABASE_CLOUD_DEVELOPER.md**.)
 
-**Sarah commits** migration(s) + generated **`database.types.ts`** (the agent does not commit). Order: **`db push --remote`** before **`gen types --remote`**.
+**Do not** tell her to run **`--remote`** commands as part of the normal flow. Only mention **`db push --remote`** / **`gen types --remote`** when she explicitly wants a hosted environment updated before merge (for example an emergency fix).
 
 ## Tell Sarah when she must run something (general)
 
@@ -89,7 +89,8 @@ Episode-bound symptom / marker / food history for the practitioner patient detai
 
 If Sarah reports that the **mobile app** is not persisting episodes (or symptoms/markers) to **Supabase**, that **offline** start fails, or data exists only on-device while **web** works:
 
-1. **Do not** jump to code changes first. PowerSync **free-tier** projects can be **disabled** after inactivity; after **re-enable**, **`EXPO_PUBLIC_POWERSYNC_URL`** often changes and **Client Auth** (JWKS, JWT Audience, or legacy **Use Supabase Auth**) may need to be reconfigured in the PowerSync Dashboard.
+0. **Local development:** first confirm the local stack is up (`pnpm dlx supabase start`, `pnpm powersync:start`), `EXPO_PUBLIC_POWERSYNC_URL` points at local PowerSync (`http://127.0.0.1:8080`, or a LAN IP / `adb reverse` for a device), and `pnpm powersync:start` was re-run after any `db reset` (see **[docs/DEV_SETUP.md §4](docs/DEV_SETUP.md#4-local-docker-supabase-and-powersync)**).
+1. **Do not** jump to code changes first. For **hosted/Cloud** builds, PowerSync **free-tier** projects can be **disabled** after inactivity; after **re-enable**, **`EXPO_PUBLIC_POWERSYNC_URL`** often changes and **Client Auth** (JWKS, JWT Audience, or legacy **Use Supabase Auth**) may need to be reconfigured in the PowerSync Dashboard.
 2. Point her to **[docs/SUPABASE_CLOUD_DEVELOPER.md → PowerSync Cloud project disabled or re-enabled](docs/SUPABASE_CLOUD_DEVELOPER.md#powersync-cloud-project-disabled-or-re-enabled-free-tier)** and have her verify Dashboard + `apps/mobile/.env` + one **online first sync** before debugging app logic.
 3. Confirm the same **Supabase project** is used for `EXPO_PUBLIC_SUPABASE_URL` / publishable key and for PowerSync’s Postgres + JWT validation.
 4. Optional: `EXPO_PUBLIC_POWERSYNC_DEBUG=true` and Metro `[PowerSyncReplicaDiag:…]` logs (`apps/mobile/src/lib/powersync/powersync-replica-diagnostics.ts`).

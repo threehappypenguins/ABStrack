@@ -146,7 +146,7 @@ Expo embeds only names starting with `EXPO_PUBLIC_` into the Metro bundle ([Expo
    - **Mobile:** `EXPO_PUBLIC_SUPABASE_URL`, `EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY` (and `EXPO_PUBLIC_POWERSYNC_URL` for offline replication).
 3. Optional server-only **`SUPABASE_SECRET_KEY`** (`sb_secret_...`) belongs only in **server** contexts (e.g. Next Route Handlers), never in `EXPO_PUBLIC_*` or client bundles. `@abstrack/supabase/admin` does not use legacy JWT `service_role` env vars. In the [Supabase dashboard](https://supabase.com/dashboard), the secret key is listed under **Settings → API Keys** (secret key, not publishable).
 
-Get URLs and publishable keys from the [Supabase dashboard](https://supabase.com/dashboard): **Settings → API Keys**, or **Integrations → Data API** for the API URL. For Email/password auth (PRD), enable **Authentication → Providers → Email**.
+For **local development**, use the API URL and publishable key from `pnpm dlx supabase status` ([§4](#4-local-docker-supabase-and-powersync)). For a **hosted** project, get them from the [Supabase dashboard](https://supabase.com/dashboard): **Settings → API Keys**, or **Integrations → Data API** for the API URL. For Email/password auth (PRD), enable **Authentication → Providers → Email**.
 
 ### Sanity check
 
@@ -204,66 +204,49 @@ pnpm dlx supabase stop
 
 After `pnpm dlx supabase db reset`, run `pnpm powersync:start` again so `powersync_role` gets its local password and PowerSync reconnects.
 
-Cloud / hosted workflows stay in [§5](#5-supabase-database-migrations-cloud-cli-and-ci) and **[SUPABASE_CLOUD_DEVELOPER.md](SUPABASE_CLOUD_DEVELOPER.md)**.
+Migrations, types, and how hosted environments (Cloud, self-hosted) get updated on merge: [§5](#5-supabase-database-migrations-cloud-cli-and-ci) and **[SUPABASE_CLOUD_DEVELOPER.md](SUPABASE_CLOUD_DEVELOPER.md)**.
 
 ---
 
 ## 5. Supabase database migrations (cloud CLI and CI)
 
-**Supabase workflow (cloud + CLI + GitHub Actions):** **[SUPABASE_CLOUD_DEVELOPER.md](SUPABASE_CLOUD_DEVELOPER.md)** — Actions **`db push --remote`** on merge to **`dev`** (Cloud) and **`main`** (self-hosted); PR checks via **`/ci`** / **`/infra-ci`** ([§5 → PR comment commands](#pr-comment-commands)). For a **single PR** with migrations + types, run **`db push --remote`** and **`gen types --remote`** from your laptop **before merge**. **AI assistants:** **[AGENTS.md](../AGENTS.md)**.
+**Supabase workflow (local Docker + GitHub Actions):** **[SUPABASE_CLOUD_DEVELOPER.md](SUPABASE_CLOUD_DEVELOPER.md)** — you develop against the **local** stack (§4): `db push` and `gen types` (bare, no `--remote`) on your laptop, commit the migration + `database.types.ts`, and **Actions** run **`db push --remote`** on merge to **`dev`** (Cloud) and **`main`** (self-hosted) and verify the committed types. PR checks via **`/ci`** / **`/infra-ci`** ([§5 → PR comment commands](#pr-comment-commands)). **AI assistants:** **[AGENTS.md](../AGENTS.md)**.
 
 **Caretaker email invites** (Edge secrets `ABSTRACK_CARETAKER_INVITE_*`, Supabase Auth redirect URLs, `apps/mobile` **`EXPO_PUBLIC_USER_WEB_ORIGIN`**, production **`/.well-known`** env on user web): **[Caretaker deploy checklist](SUPABASE_CLOUD_DEVELOPER.md#caretaker-invite-deploy-checklist)** in the same doc (section **Patient caretaker Edge Function**).
 
-App environment variables (`NEXT_PUBLIC_SUPABASE_URL`, keys) let clients call the **Data API**; they do **not** apply SQL from the repo. Schema changes live in [`supabase/migrations/`](../supabase/migrations/) and must be applied to your hosted Postgres with the **Supabase CLI** (or an equivalent process).
+App environment variables (`NEXT_PUBLIC_SUPABASE_URL`, keys) let clients call the **Data API**; they do **not** apply SQL from the repo. Schema changes live in [`supabase/migrations/`](../supabase/migrations/): apply them to your **local** stack with the **Supabase CLI** (`pnpm dlx supabase db push`); hosted environments get them from Actions on merge.
 
 Official reference: [Managing Environments](https://supabase.com/docs/guides/cli/managing-environments) (CLI + GitHub Actions).
 
-### Install and sign in to the CLI
+### Local: apply migrations and regenerate types
 
-From the repo root (or install the CLI globally per [Supabase CLI docs](https://supabase.com/docs/guides/cli)):
+With the local stack running (§4), from the repo root:
 
 ```bash
-pnpm dlx supabase --version
+pnpm dlx supabase db push
+pnpm dlx supabase gen types typescript --schema public > packages/supabase/src/lib/database.types.ts
+pnpm exec prettier --write packages/supabase/src/lib/database.types.ts
+```
+
+Commit the migration and the regenerated `database.types.ts` together. On CLI v3, a bare `db push` / `gen types` targets the **local** stack. If you edited a migration the local DB already applied, run `pnpm dlx supabase db reset` (then `pnpm powersync:start`). Full details: **[SUPABASE_CLOUD_DEVELOPER.md](SUPABASE_CLOUD_DEVELOPER.md)**.
+
+### Optional: link the CLI to a hosted project
+
+Only needed for the optional manual `--remote` commands (for example an emergency push to Cloud before merge). Actions do this for you on merge.
+
+```bash
 pnpm dlx supabase login
-```
-
-`supabase login` opens a browser or accepts a **personal access token** from the dashboard: [Account → Access Tokens](https://supabase.com/dashboard/account/tokens). The CLI stores credentials for local use; it is not the same key as your app’s publishable Data API key.
-
-### Link this repo to your Supabase project
-
-You need your **project ref** (the id in the dashboard URL: `https://supabase.com/dashboard/project/<project-ref>`).
-
-```bash
 pnpm dlx supabase link --project-ref <project-ref>
 ```
 
-The CLI will prompt for the **database password** unless you set it in the environment (useful for scripts and CI):
-
-```bash
-export SUPABASE_DB_PASSWORD='<database-password>'
-pnpm dlx supabase link --project-ref <project-ref>
-```
-
-Find or reset the database password in the [Supabase dashboard](https://supabase.com/dashboard) under **Database → Settings** for your project, or open **Connect** at the top of the project page to view connection strings and the `postgres` password. It is **not** the same as **API Keys** or **JWT Keys** under Project Settings.
-
-Linking writes local metadata (under `supabase/`, gitignored where appropriate) so commands like `db push --remote` know which remote database to target. On CLI v3, a bare `db push` targets the **local** stack.
-
-### Push pending migrations to Supabase Cloud
-
-After new files exist in `supabase/migrations/`, apply them to the linked project:
-
-```bash
-pnpm dlx supabase db push --remote
-```
-
-**Recommended with this repo:** run **`db push --remote`** from your laptop **before merging** a migration PR into **`dev`**, then **`gen types typescript --remote`** and update `packages/supabase/src/lib/database.types.ts` (see **[SUPABASE_CLOUD_DEVELOPER.md](SUPABASE_CLOUD_DEVELOPER.md)**). **GitHub Actions** still runs **`db push --remote`** on merge to **`dev`** / **`main`** as a backstop.
+`supabase login` opens a browser or accepts a **personal access token** from [Account → Access Tokens](https://supabase.com/dashboard/account/tokens). The project ref is the id in the dashboard URL (`https://supabase.com/dashboard/project/<project-ref>`). The CLI prompts for the **database password** (or set `SUPABASE_DB_PASSWORD`); find or reset it under **Database → Settings** or **Connect**. It is **not** the same as **API Keys** or **JWT Keys**.
 
 Useful variants:
 
-- **`pnpm dlx supabase db push --dry-run --remote`** — prints which migrations would run without applying them (good for checks before merge).
+- **`pnpm dlx supabase db push --dry-run --remote`** — prints which migrations would run on the hosted project without applying them.
 - **`pnpm dlx supabase migration list --remote`** — compare local and remote migration history.
 
-`supabase db reset` (recreate local DB + run migrations + `seed.sql`) is for **local** development with Docker and the Supabase stack; it does not run against your online project. **`seed.sql`** is not applied to production unless you intentionally use a seeding path (the default cloud workflow is migrations only).
+`supabase db reset` (recreate local DB + run migrations + `seed.sql`) acts on the **local** Docker stack only; it does not run against a hosted project. **`seed.sql`** is not applied to production unless you intentionally use a seeding path (the default cloud workflow is migrations only).
 
 ### GitHub Actions (this repository)
 
@@ -464,8 +447,8 @@ The workspace pins **React 19.3.0** to match **Expo SDK 58** and to stay aligned
 - [ ] `apps/web/.env.local` and `apps/practitioner/.env.local` created from each app’s `.env.example` and filled with project credentials
 - [ ] `apps/mobile/.env` created from `apps/mobile/.env.example` and filled with real values
 - [ ] Local Docker: `pnpm dlx supabase start` and `pnpm powersync:start` ([§4](#4-local-docker-supabase-and-powersync))
-- [ ] Supabase CLI: `login`, `link`, and for migration PRs **`db push --remote` + `gen types --remote`** + Prettier before merge ([§5](#5-supabase-database-migrations-cloud-cli-and-ci), [SUPABASE_CLOUD_DEVELOPER.md](SUPABASE_CLOUD_DEVELOPER.md))
-- [ ] If using GitHub Actions for migrations: repository secrets set (`SUPABASE_ACCESS_TOKEN`, `SUPABASE_PROJECT_ID`, `SUPABASE_DB_PASSWORD`) per [§5](#5-supabase-database-migrations-cloud-cli-and-ci)
+- [ ] For migration PRs: local **`db push`** + local **`gen types`** + Prettier, commit both ([§5](#5-supabase-database-migrations-cloud-cli-and-ci), [SUPABASE_CLOUD_DEVELOPER.md](SUPABASE_CLOUD_DEVELOPER.md)); `login` / `link` only for optional manual `--remote` commands
+- [ ] For hosted deploys via GitHub Actions (migrations on merge): repository secrets set (`SUPABASE_ACCESS_TOKEN`, `SUPABASE_PROJECT_ID`, `SUPABASE_DB_PASSWORD`) per [§5](#5-supabase-database-migrations-cloud-cli-and-ci)
 - [ ] If using GitHub Actions for PowerSync: `POWERSYNC_ADMIN_TOKEN`, `POWERSYNC_INSTANCE_ID`, `POWERSYNC_PROJECT_ID` (and `POWERSYNC_ORG_ID` if needed) per [PowerSync sync config](#powersync-sync-config-github-actions)
 - [ ] `pnpm exec nx run-many -t lint test typecheck` (and build excluding mobile if you match CI) passes
 - [ ] `pnpm exec nx dev web` (and/or other apps) runs as expected

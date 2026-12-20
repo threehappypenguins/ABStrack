@@ -8,6 +8,7 @@ import {
 } from 'react-native';
 import { ScreenShell } from './ScreenShell';
 import { nw } from '../theme/app-nativewind-classes';
+import { clampProfileNameFieldInput } from '@abstrack/types';
 
 export type AuthFormProps = {
   title: string;
@@ -23,6 +24,12 @@ export type AuthFormProps = {
   loadingSubmitLabel: string;
   alternateLabel: string;
   tertiaryLabel?: string;
+  firstName?: string;
+  lastName?: string;
+  firstNameTestId?: string;
+  lastNameTestId?: string;
+  onFirstNameChange?: (value: string) => void;
+  onLastNameChange?: (value: string) => void;
   onEmailChange: (value: string) => void;
   onPasswordChange: (value: string) => void;
   onSubmit: () => void;
@@ -32,6 +39,12 @@ export type AuthFormProps = {
 
 const inputClassName = `min-h-[52px] rounded-lg px-3 py-2.5 text-base ${nw.input}`;
 
+/**
+ * Shared email/password form for login and sign-up. Sign-up also collects first and last name.
+ *
+ * @param props - Field values, labels, and handlers.
+ * @returns Auth form.
+ */
 export function AuthForm({
   title,
   email,
@@ -46,13 +59,26 @@ export function AuthForm({
   loadingSubmitLabel,
   alternateLabel,
   tertiaryLabel,
+  firstName,
+  lastName,
+  firstNameTestId,
+  lastNameTestId,
+  onFirstNameChange,
+  onLastNameChange,
   onEmailChange,
   onPasswordChange,
   onSubmit,
   onAlternateAction,
   onTertiaryAction,
 }: AuthFormProps) {
+  const lastNameInputRef = useRef<TextInputInstance>(null);
+  const emailInputRef = useRef<TextInputInstance>(null);
   const passwordInputRef = useRef<TextInputInstance>(null);
+  const collectName =
+    typeof firstName === 'string' &&
+    typeof lastName === 'string' &&
+    typeof onFirstNameChange === 'function' &&
+    typeof onLastNameChange === 'function';
   const primaryDisabled = loading || Boolean(submitDisabled);
   const handleSubmit = () => {
     if (primaryDisabled) {
@@ -65,8 +91,56 @@ export function AuthForm({
   return (
     <ScreenShell>
       <Text className={`text-[22px] font-semibold ${nw.textInk}`}>{title}</Text>
+      {collectName ? (
+        <>
+          <Text className={`text-base font-semibold ${nw.textInk}`}>
+            First name
+          </Text>
+          <TextInput
+            autoCapitalize="words"
+            autoComplete="given-name"
+            autoCorrect={false}
+            textContentType="givenName"
+            value={firstName}
+            onChangeText={(value) =>
+              onFirstNameChange(clampProfileNameFieldInput(value))
+            }
+            placeholder="First name"
+            className={inputClassName}
+            accessibilityLabel="First name"
+            accessibilityHint="Enter your first name"
+            returnKeyType="next"
+            blurOnSubmit={false}
+            onSubmitEditing={() => lastNameInputRef.current?.focus()}
+            testID={firstNameTestId}
+          />
+          <Text className={`text-base font-semibold ${nw.textInk}`}>
+            Last name
+          </Text>
+          <TextInput
+            ref={lastNameInputRef}
+            autoCapitalize="words"
+            autoComplete="family-name"
+            autoCorrect={false}
+            textContentType="familyName"
+            value={lastName}
+            onChangeText={(value) =>
+              onLastNameChange(clampProfileNameFieldInput(value))
+            }
+            placeholder="Last name"
+            className={inputClassName}
+            accessibilityLabel="Last name"
+            accessibilityHint="Enter your last name"
+            returnKeyType="next"
+            blurOnSubmit={false}
+            onSubmitEditing={() => emailInputRef.current?.focus()}
+            testID={lastNameTestId}
+          />
+        </>
+      ) : null}
       <Text className={`text-base font-semibold ${nw.textInk}`}>Email</Text>
       <TextInput
+        ref={emailInputRef}
         autoCapitalize="none"
         autoComplete="email"
         autoCorrect={false}

@@ -18,7 +18,10 @@ describe('ensurePatientProfileRow', () => {
       from: () => ({
         select: () => ({
           eq: () => ({
-            maybeSingle: async () => ({ data: { id: 'u1' }, error: null }),
+            maybeSingle: async () => ({
+              data: { id: 'u1', display_name: null },
+              error: null,
+            }),
           }),
         }),
       }),
@@ -45,6 +48,30 @@ describe('ensurePatientProfileRow', () => {
     const result = await ensurePatientProfileRow(client, 'u1');
     expect(result).toEqual({ ok: true });
     expect(insert).toHaveBeenCalledWith({ id: 'u1', app_role: 'patient' });
+  });
+
+  it('writes display_name when inserting a patient profile', async () => {
+    const insert = vi.fn(async () => ({ error: null }));
+    const client = {
+      from: () => ({
+        select: () => ({
+          eq: () => ({
+            maybeSingle: async () => ({ data: null, error: null }),
+          }),
+        }),
+        insert,
+      }),
+    } as never;
+
+    const result = await ensurePatientProfileRow(client, 'u1', {
+      displayName: 'Ada Lovelace',
+    });
+    expect(result).toEqual({ ok: true });
+    expect(insert).toHaveBeenCalledWith({
+      id: 'u1',
+      app_role: 'patient',
+      display_name: 'Ada Lovelace',
+    });
   });
 });
 

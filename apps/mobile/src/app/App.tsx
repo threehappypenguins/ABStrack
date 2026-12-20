@@ -12,6 +12,7 @@ import { createNativeStackNavigator } from '@react-navigation/native-stack';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { StatusBar } from 'expo-status-bar';
 import type { Session } from '@abstrack/supabase';
+import { profileDisplayNameIsMissing } from '@abstrack/types';
 import { fetchMobileDeviceIsConnected } from '../lib/network/mobile-device-netinfo';
 import { completeCaretakerInviteAfterAuth } from '../lib/caretaker-invite-complete';
 import {
@@ -38,6 +39,7 @@ import { ManageScreen } from './screens/ManageScreen';
 import { SymptomPromptScreen } from './screens/SymptomPromptScreen';
 import { SettingsScreen } from './screens/SettingsScreen';
 import { SignupScreen } from './screens/SignupScreen';
+import { CaretakerInviteNameScreen } from './screens/CaretakerInviteNameScreen';
 import { UpdatePasswordScreen } from './screens/UpdatePasswordScreen';
 import {
   PowerSyncSessionBridge,
@@ -151,6 +153,9 @@ function AppBootstrap() {
   const { colors, navigationTheme, statusBarStyle } = useAppTheme();
   const mobileSupabase = useMemo(() => getMobileSupabaseClient(), []);
   const [session, setSession] = useState<Session | null>(null);
+  const [caretakerInviteNameUserId, setCaretakerInviteNameUserId] = useState<
+    string | null
+  >(null);
   const [initializing, setInitializing] = useState(true);
   const [authRoute, setAuthRoute] = useState<AuthRoute>('Login');
   const [recoveryFlowActive, setRecoveryFlowActive] = useState(false);
@@ -382,6 +387,35 @@ function AppBootstrap() {
         return true;
       }
 
+      const { data: inviteSessionData } = await getMobileAuthSessionSafe();
+      const inviteSession = inviteSessionData.session ?? null;
+      if (mounted && inviteSession) {
+        setSession(inviteSession);
+      }
+
+      const inviteUserId = inviteSession?.user?.id;
+      if (inviteUserId) {
+        const { data: inviteProfile, error: inviteProfileError } =
+          await mobileSupabase
+            .from('profiles')
+            .select('display_name')
+            .eq('id', inviteUserId)
+            .maybeSingle();
+        if (inviteProfileError) {
+          Alert.alert(
+            'Could not finish setup',
+            'Unable to read your profile. Try opening the invite link again.',
+          );
+          return true;
+        }
+        if (profileDisplayNameIsMissing(inviteProfile?.display_name)) {
+          if (mounted) {
+            setCaretakerInviteNameUserId(inviteUserId);
+          }
+          return true;
+        }
+      }
+
       const result = await completeCaretakerInviteAfterAuth();
       if (!result.ok) {
         Alert.alert('Could not finish setup', result.message);
@@ -518,6 +552,7 @@ function AppBootstrap() {
         setAuthRoute('Login');
         setRecoveryFlowActive(false);
         setRecoveryError(null);
+        setCaretakerInviteNameUserId(null);
         setSession(null);
         return;
       }
@@ -618,6 +653,11 @@ function AppBootstrap() {
   );
 
   const showAuthStack = !session || recoveryFlowActive;
+  const showCaretakerInviteName =
+    Boolean(session) &&
+    !recoveryFlowActive &&
+    caretakerInviteNameUserId != null &&
+    caretakerInviteNameUserId === session?.user?.id;
 
   /**
    * `NavigationContainer` is keyed so switching accounts **without** visiting the auth stack does not
@@ -656,7 +696,21 @@ function AppBootstrap() {
             theme={navigationTheme}
             key={navigationContainerKey}
           >
-            {showAuthStack ? (
+            {showCaretakerInviteName && caretakerInviteNameUserId ? (
+              <CaretakerInviteNameScreen
+                userId={caretakerInviteNameUserId}
+                onCompleted={() => {
+                  setCaretakerInviteNameUserId(null);
+                  Alert.alert(
+                    'Caretaker access ready',
+                    'You are linked to this patient and can help log episodes for them.',
+                  );
+                }}
+                onFailed={(message) => {
+                  Alert.alert('Could not finish setup', message);
+                }}
+              />
+            ) : showAuthStack ? (
               <>
                 <SignOutReplicaCleanupBanner session={session} />
                 {authStack}
