@@ -5,6 +5,7 @@ import {
   PRACTITIONER_MFA_TRUST_BUNDLE_STORAGE_KEY,
   practitionerSignOut,
   practitionerSignOutEverywhere,
+  practitionerSignOutOnServer,
   saveMfaTrustBundle,
   syncMfaTrustBundleAfterTokenRefresh,
   tryRestoreTrustedMfaSession,
@@ -1106,6 +1107,29 @@ describe('practitionerSignOutEverywhere', () => {
     expect(form.action).toContain('/api/auth/logout?scope=global');
 
     appendChildSpy.mockRestore();
+  });
+
+  it('POSTs current-session logout to an allowlisted user-web login URL', () => {
+    const prevOrigin = process.env.NEXT_PUBLIC_USER_WEB_ORIGIN;
+    process.env.NEXT_PUBLIC_USER_WEB_ORIGIN = 'http://localhost:3000';
+    const appendChildSpy = jest
+      .spyOn(document.body, 'appendChild')
+      .mockImplementation((node) => node);
+
+    practitionerSignOutOnServer('http://localhost:3000/login');
+
+    const form = appendChildSpy.mock.calls[0]?.[0] as HTMLFormElement;
+    expect(form.action).toContain('/api/auth/logout?next=');
+    expect(form.action).toContain(
+      encodeURIComponent('http://localhost:3000/login'),
+    );
+
+    appendChildSpy.mockRestore();
+    if (prevOrigin === undefined) {
+      delete process.env.NEXT_PUBLIC_USER_WEB_ORIGIN;
+    } else {
+      process.env.NEXT_PUBLIC_USER_WEB_ORIGIN = prevOrigin;
+    }
   });
 });
 

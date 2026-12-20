@@ -8,10 +8,10 @@ This guide covers getting the ABStrack monorepo running on a new machine and onb
 
 ### All platforms
 
-| Requirement           | Notes                                                                                                                                                            |
-| --------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| **Git**               | For clone and version control.                                                                                                                                   |
-| **Node.js ≥ 24.16.0** | Matches [CI](../.github/workflows/ci.yml) and `engines` in the repo root `package.json`. Use [nodejs.org](https://nodejs.org/) or a version manager (see below). |
+| Requirement           | Notes                                                                                                                                                                        |
+| --------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **Git**               | For clone and version control.                                                                                                                                               |
+| **Node.js ≥ 24.16.0** | Matches [CI](../.github/workflows/ci.yml) and `engines` in the repo root `package.json`. Use [nodejs.org](https://nodejs.org/) or a version manager (see below).             |
 | **pnpm 12.30.1**      | Matches CI and the `packageManager` pin in root `package.json`. Install via [pnpm.io/installation](https://pnpm.io/installation). Current pnpm docs say not to use Corepack. |
 
 Optional but common:
@@ -377,19 +377,19 @@ Env vars are **not** required for these tasks unless code reads them at import t
 
 Run from the **repository root** unless noted.
 
-| Goal                 | Command                         |
-| -------------------- | ------------------------------- |
-| User web app         | `pnpm exec nx dev web`          |
+| Goal                 | Command                                         |
+| -------------------- | ----------------------------------------------- |
+| User web app         | `pnpm exec nx dev web`                          |
 | Practitioner web app | `pnpm exec nx dev practitioner` (port **3001**) |
-| Mobile (Expo)        | `pnpm exec nx start mobile`     |
+| Mobile (Expo)        | `pnpm exec nx start mobile`                     |
 
 Easier:
 
-| Goal                 | Command             |
-| -------------------- | ------------------- |
-| User web app         | `pnpm web`          |
+| Goal                 | Command                             |
+| -------------------- | ----------------------------------- |
+| User web app         | `pnpm web`                          |
 | Practitioner web app | `pnpm practitioner` (port **3001**) |
-| Mobile (Expo)        | `pnpm mobile`       |
+| Mobile (Expo)        | `pnpm mobile`                       |
 
 User web listens on **3000**; practitioner listens on **3001** so both can run together. Expo/Metro still uses its default port — watch the terminal output. For **mobile**, the app includes **native-only** dependencies (`@op-engineering/op-sqlite` / PowerSync SQLCipher). They are **not** in the store **Expo Go** app — opening the dev-server QR code in Expo Go often fails at runtime with errors like **“Base module not found”** (pod/Gradle hints in the message are a red herring on a physical device). Use one of: **(1)** a **development build** installed on the device ([`apps/mobile/eas.json`](../apps/mobile/eas.json) profile `development` has `developmentClient: true` — build with EAS and install that APK/IPA, then open the same Metro URL/QR from **that** dev client), **(2)** from the repo root **`pnpm ios`** or **`pnpm android`** (runs `expo run:ios` / `expo run:android` in `apps/mobile` with a USB device or emulator), or **(3)** the same against a simulator. Do **not** rely on Expo Go for this repo’s mobile app.
 

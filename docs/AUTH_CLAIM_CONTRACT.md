@@ -35,11 +35,12 @@ Access tokens are standard Supabase Auth JWTs. The following claims are **intent
 
 ## Shared helpers
 
-| Export                           | Package              | Role                                                                                                     |
-| -------------------------------- | -------------------- | -------------------------------------------------------------------------------------------------------- |
-| `parseAbstrackAccessTokenClaims` | `@abstrack/supabase` | Decode JWT payload for `aal` / `role` (after Supabase has already issued the session).                   |
-| `resolvePractitionerAppGate`     | `@abstrack/supabase` | Combine session + `profiles` row + claims into a single discriminated gate for the practitioner web app. |
-| `fetchProfileByUserId`           | `@abstrack/supabase` | Load `profiles.app_role` for routing.                                                                    |
+| Export                           | Package              | Role                                                                                                                                                   |
+| -------------------------------- | -------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `parseAbstrackAccessTokenClaims` | `@abstrack/supabase` | Decode JWT payload for `aal` / `role` (after Supabase has already issued the session).                                                                 |
+| `resolvePractitionerAppGate`     | `@abstrack/supabase` | Combine session + `profiles` row + claims into a single discriminated gate for the practitioner web app; patients and caretakers are `wrong_app_role`. |
+| `resolveUserAppGate`             | `@abstrack/supabase` | Combine session + `profiles` row into a gate for the patient/caretaker user apps; practitioners are `wrong_app_role`.                                  |
+| `fetchProfileByUserId`           | `@abstrack/supabase` | Load `profiles.app_role` for routing.                                                                                                                  |
 
 ## Related documents
 

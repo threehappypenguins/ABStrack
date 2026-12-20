@@ -9,6 +9,10 @@ jest.mock('../src/lib/auth-provider', () => ({
   useAuth: jest.fn(),
 }));
 
+jest.mock('../src/components/theme/ThemeMenu', () => ({
+  ThemeMenu: () => <button type="button">Theme</button>,
+}));
+
 const replaceMock = jest.fn();
 
 jest.mock('next/navigation', () => ({
@@ -174,10 +178,13 @@ describe('MfaEnrollmentPage', () => {
     renderPage();
 
     expect(
-      screen.getByRole('heading', { name: /Wrong account type for this app/i }),
+      screen.getByRole('heading', { name: /Wrong account for this app/i }),
     ).toBeTruthy();
-    expect(screen.getByText(/healthcare practitioners/i)).toBeTruthy();
-    expect(screen.getByText('patient')).toBeTruthy();
+    expect(
+      screen.getByText(
+        /You're a patient signed into the practitioner app. You need to log out/i,
+      ),
+    ).toBeTruthy();
     expectPractitionerSignOutButton();
   });
 

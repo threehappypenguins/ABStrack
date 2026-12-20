@@ -3,10 +3,7 @@
  * Matches {@link UserChartManifestSeries} in `@abstrack/supabase`.
  */
 export type ChartManifestResponseType =
-  | 'numeric'
-  | 'boolean'
-  | 'severity'
-  | 'text';
+  'numeric' | 'boolean' | 'severity' | 'text';
 
 /** Manifest row shape from `get_user_chart_manifest` (snake_case RPC fields). */
 export interface ChartManifestRow {

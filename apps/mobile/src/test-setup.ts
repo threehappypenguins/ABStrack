@@ -254,9 +254,9 @@ jest.mock('./lib/powersync/PowerSyncSessionBridge', () => {
           Boolean(bridge.firstSyncLandedOnDevice));
       return Boolean(
         bridge.powerSyncUrlConfigured &&
-          bridge.database &&
-          bridge.localSqliteInitialized &&
-          mirrorTrusted,
+        bridge.database &&
+        bridge.localSqliteInitialized &&
+        mirrorTrusted,
       );
     },
     powerSyncReplicaSqliteReady: (bridge: {

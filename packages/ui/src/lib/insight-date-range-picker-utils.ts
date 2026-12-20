@@ -13,10 +13,7 @@ export type InsightDateRange = {
 };
 
 export type InsightDateRangePresetId =
-  | 'last_7_days'
-  | 'last_30_days'
-  | 'last_90_days'
-  | 'last_12_months';
+  'last_7_days' | 'last_30_days' | 'last_90_days' | 'last_12_months';
 
 /** Preset quick-select options shown above the calendar. */
 export const INSIGHT_DATE_RANGE_PRESETS: ReadonlyArray<{

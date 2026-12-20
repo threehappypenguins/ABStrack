@@ -149,6 +149,21 @@ export type PractitionerAppGate =
     };
 
 /**
+ * Gate for the patient/caretaker user apps (`apps/web`, and conceptually mobile).
+ * Practitioners must not use those surfaces; patients and caretakers may.
+ */
+export type UserAppGate =
+  | { kind: 'signed_out' }
+  | { kind: 'profile_loading' }
+  | { kind: 'profile_error'; error: Error }
+  | {
+      kind: 'user';
+      /** Canonical role, or `null` when the profile row is missing or `app_role` is not canonical. */
+      appRole: 'patient' | 'caretaker' | null;
+    }
+  | { kind: 'wrong_app_role'; appRole: 'practitioner' };
+
+/**
  * Single place for practitioner-app routing and UI gating from session + profile + JWT claims.
  *
  * - **Application role** comes only from `profiles.app_role` (not from JWT `role` or metadata).
@@ -189,4 +204,44 @@ export function resolvePractitionerAppGate(input: {
     appRole: 'practitioner',
     hasMfaAssuranceAal2: hasMfaAssuranceAal2(input.accessTokenClaims),
   };
+}
+
+/**
+ * Single place for user-app routing from session + `profiles.app_role`.
+ *
+ * - **Application role** comes only from `profiles.app_role` (not from JWT `role` or metadata).
+ * - **Missing profiles** stay on the user-app path so patient signup sessions without a row yet
+ *   are not blocked (same intent as PHI subject resolution).
+ * - **`practitioner`** is the only wrong-app role on this surface.
+ *
+ * @param input - Session presence and profile row or error state.
+ * @returns Discriminated gate for navigation and messaging.
+ */
+export function resolveUserAppGate(input: {
+  hasSession: boolean;
+  profile: { app_role: string } | null | undefined;
+  profileError: Error | null;
+}): UserAppGate {
+  if (!input.hasSession) {
+    return { kind: 'signed_out' };
+  }
+  if (input.profileError) {
+    return { kind: 'profile_error', error: input.profileError };
+  }
+  if (input.profile === undefined) {
+    return { kind: 'profile_loading' };
+  }
+
+  const appRole =
+    input.profile === null ? null : parseProfileAppRole(input.profile.app_role);
+
+  if (appRole === 'practitioner') {
+    return { kind: 'wrong_app_role', appRole: 'practitioner' };
+  }
+
+  if (appRole === 'patient' || appRole === 'caretaker') {
+    return { kind: 'user', appRole };
+  }
+
+  return { kind: 'user', appRole: null };
 }

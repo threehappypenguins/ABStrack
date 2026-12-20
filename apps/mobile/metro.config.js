@@ -51,7 +51,8 @@ const customConfig = {
       const isPowerSyncPackageJson =
         typeof moduleName === 'string' &&
         moduleName.includes('@powersync') &&
-        (moduleName.includes('common') || moduleName.includes('react-native')) &&
+        (moduleName.includes('common') ||
+          moduleName.includes('react-native')) &&
         moduleName.endsWith('package.json');
 
       if (isPowerSyncPackageJson) {

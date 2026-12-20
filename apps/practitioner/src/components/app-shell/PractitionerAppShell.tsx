@@ -17,6 +17,13 @@ import { useAuth } from '@/lib/auth-provider';
 import { PRACTITIONER_APP_NAV_ITEMS } from '@/lib/practitioner-nav-items';
 import { isPublicPractitionerPath } from '@/lib/practitioner-public-paths';
 
+import {
+  PractitionerAccountGateLoading,
+  PractitionerProfileErrorBarrier,
+  PractitionerProfileMissingBarrier,
+  PractitionerUserWrongAccountBarrier,
+} from './PractitionerAccountGate';
+
 const PractitionerNavLink = forwardRef<HTMLAnchorElement, AppSideNavLinkProps>(
   ({ href, children, ...rest }, ref) => (
     <Link href={href} ref={ref} {...rest}>
@@ -31,23 +38,23 @@ export type PractitionerAppShellProps = {
 };
 
 /**
- * Practitioner chrome with side navigation when the user has a session and the route is not
- * public (login, invite, password reset, auth callback). Uses shadcn/ui sidebar with themed tokens.
+ * Practitioner chrome with side navigation when a practitioner is signed in and the route is
+ * not public (login, invite, password reset, auth callback). Patients and caretakers see a
+ * log-out barrier instead of the practitioner app.
  *
  * @param props - Layout children.
- * @returns Shell, a layout `<main>` while auth is resolving on private routes, or unwrapped
- * children on public routes (each public page supplies its own single `<main>` landmark).
+ * @returns Shell, a layout `<main>` while auth is resolving on private routes, account gate UI,
+ * or unwrapped children on public routes (each public page supplies its own single `<main>`
+ * landmark).
  */
 export function PractitionerAppShell({ children }: PractitionerAppShellProps) {
   const pathname = usePathname() ?? '/';
-  const { session, loading } = useAuth();
+  const { session, loading, gate } = useAuth();
 
   if (isPublicPractitionerPath(pathname)) {
     return <>{children}</>;
   }
 
-  // Keep sidebar/top nav mounted whenever a session exists. Profile reloads after token
-  // refresh must not strip chrome (user web never flips `loading` after bootstrap).
   if (!session) {
     const minHeightClass = loading
       ? 'min-h-svh'
@@ -61,6 +68,26 @@ export function PractitionerAppShell({ children }: PractitionerAppShellProps) {
         {children}
       </main>
     );
+  }
+
+  if (
+    loading ||
+    gate.kind === 'profile_loading' ||
+    gate.kind === 'signed_out'
+  ) {
+    return <PractitionerAccountGateLoading />;
+  }
+
+  if (gate.kind === 'wrong_app_role') {
+    return <PractitionerUserWrongAccountBarrier appRole={gate.appRole} />;
+  }
+
+  if (gate.kind === 'profile_error') {
+    return <PractitionerProfileErrorBarrier />;
+  }
+
+  if (gate.kind === 'profile_missing') {
+    return <PractitionerProfileMissingBarrier />;
   }
 
   const email = session.user.email;

@@ -20,8 +20,7 @@ function isPostgresUniqueViolation(err: { code?: string } | null): boolean {
  * Result of finishing a patient-sent caretaker invite after the invitee has a Supabase session.
  */
 export type CompleteCaretakerInviteResult =
-  | { ok: true }
-  | { ok: false; message: string };
+  { ok: true } | { ok: false; message: string };
 
 /**
  * After `exchangeCodeForSession` from a caretaker invite deep link: ensure a **caretaker** profile

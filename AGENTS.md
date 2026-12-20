@@ -67,6 +67,10 @@ pnpm exec prettier --write packages/supabase/src/lib/database.types.ts
 
 If a step needs **her** terminal, **dashboard**, or **GitHub** settings, say so explicitly—do not imply it already ran.
 
+## Signed-in manual testing
+
+Agents do **not** have ABStrack account credentials and cannot complete sign-in. Skip browser and other manual testing for any flow that requires an authenticated session (user web, practitioner web, or mobile). Verify those changes with unit tests, lint, and other automated checks, then ask Sarah to smoke-test the signed-in path. Manual checks of **signed-out / public** pages are fine when the change actually affects those pages.
+
 ## Before changing automation
 
 Do **not** change `.github/workflows/*` deployment, permissions, or secrets without **asking Sarah first**.

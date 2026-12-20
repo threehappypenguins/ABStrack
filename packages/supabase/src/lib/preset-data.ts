@@ -19,8 +19,7 @@ import type { AbstrackSupabaseClient } from './supabase-client-type.js';
  * Success or failure from preset data helpers. On failure, `error.message` is suitable for UI.
  */
 export type PresetDataResult<T> =
-  | { ok: true; data: T }
-  | { ok: false; error: PresetDataError };
+  { ok: true; data: T } | { ok: false; error: PresetDataError };
 
 /** @internal Shared by preset and episode-template data modules. */
 export async function wrap<T>(

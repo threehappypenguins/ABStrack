@@ -53,7 +53,9 @@ env:
 permissions:
   contents: read
   issues: write
-  pull-requests: read
+  # Reacting to a PR comment uses the Issues API, but GITHUB_TOKEN needs
+  # pull-requests: write for comments that live on a pull request.
+  pull-requests: write
   statuses: write
 
 concurrency:

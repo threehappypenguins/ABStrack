@@ -151,4 +151,104 @@ describe('logout route', () => {
 
     expect(signOut).toHaveBeenCalledWith({ scope: 'global' });
   });
+
+  it('redirects to the practitioner login URL after a current-session logout', async () => {
+    const prevOrigin = process.env.NEXT_PUBLIC_PRACTITIONER_WEB_ORIGIN;
+    process.env.NEXT_PUBLIC_PRACTITIONER_WEB_ORIGIN = 'http://localhost:3001';
+    const signOut = jest.fn(async () => undefined);
+
+    createServerClientMock.mockImplementation(() =>
+      Promise.resolve({
+        auth: { signOut },
+      } as unknown as ServerClient),
+    );
+
+    const response = await POST(
+      logoutRequest(
+        'https://example.com/api/auth/logout?next=' +
+          encodeURIComponent('http://localhost:3001/login'),
+      ),
+    );
+
+    expect(signOut).toHaveBeenCalledWith(undefined);
+    expect(response).toEqual(
+      expect.objectContaining({
+        type: 'redirect',
+        location: 'http://localhost:3001/login',
+        status: 303,
+      }),
+    );
+
+    if (prevOrigin === undefined) {
+      delete process.env.NEXT_PUBLIC_PRACTITIONER_WEB_ORIGIN;
+    } else {
+      process.env.NEXT_PUBLIC_PRACTITIONER_WEB_ORIGIN = prevOrigin;
+    }
+  });
+
+  it('redirects to the practitioner login URL when next is allowlisted', async () => {
+    const prevOrigin = process.env.NEXT_PUBLIC_PRACTITIONER_WEB_ORIGIN;
+    process.env.NEXT_PUBLIC_PRACTITIONER_WEB_ORIGIN = 'http://localhost:3001';
+    const signOut = jest.fn(async () => undefined);
+
+    createServerClientMock.mockImplementation(() =>
+      Promise.resolve({
+        auth: { signOut },
+      } as unknown as ServerClient),
+    );
+
+    const response = await POST(
+      logoutRequest(
+        'https://example.com/api/auth/logout?scope=global&next=' +
+          encodeURIComponent('http://localhost:3001/login'),
+      ),
+    );
+
+    expect(response).toEqual(
+      expect.objectContaining({
+        type: 'redirect',
+        location: 'http://localhost:3001/login',
+        status: 303,
+      }),
+    );
+
+    if (prevOrigin === undefined) {
+      delete process.env.NEXT_PUBLIC_PRACTITIONER_WEB_ORIGIN;
+    } else {
+      process.env.NEXT_PUBLIC_PRACTITIONER_WEB_ORIGIN = prevOrigin;
+    }
+  });
+
+  it('ignores a next URL that is not the practitioner login page', async () => {
+    const prevOrigin = process.env.NEXT_PUBLIC_PRACTITIONER_WEB_ORIGIN;
+    process.env.NEXT_PUBLIC_PRACTITIONER_WEB_ORIGIN = 'http://localhost:3001';
+    const signOut = jest.fn(async () => undefined);
+
+    createServerClientMock.mockImplementation(() =>
+      Promise.resolve({
+        auth: { signOut },
+      } as unknown as ServerClient),
+    );
+
+    const response = await POST(
+      logoutRequest(
+        'https://example.com/api/auth/logout?next=' +
+          encodeURIComponent('https://evil.example/login'),
+      ),
+    );
+
+    expect(response).toEqual(
+      expect.objectContaining({
+        type: 'redirect',
+        location: 'https://example.com/login',
+        status: 303,
+      }),
+    );
+
+    if (prevOrigin === undefined) {
+      delete process.env.NEXT_PUBLIC_PRACTITIONER_WEB_ORIGIN;
+    } else {
+      process.env.NEXT_PUBLIC_PRACTITIONER_WEB_ORIGIN = prevOrigin;
+    }
+  });
 });

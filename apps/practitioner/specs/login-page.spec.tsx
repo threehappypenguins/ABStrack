@@ -117,6 +117,9 @@ function createLoginSupabaseMock(options?: {
     error?: { message: string } | null;
     user?: { id: string } | null;
   };
+  /** `profiles.app_role` returned after password sign-in. Defaults to practitioner. */
+  appRole?: string | null;
+  profileError?: { message: string } | null;
 }): { client: { auth: Record<string, unknown> }; mfa: MfaMock } {
   const signInError = options?.signInError ?? null;
   const totpList = options?.listFactors?.totp ?? [
@@ -213,6 +216,13 @@ function createLoginSupabaseMock(options?: {
     verify,
   };
 
+  const maybeSingle = jest.fn().mockResolvedValue({
+    data:
+      options?.appRole === null
+        ? null
+        : { app_role: options?.appRole ?? 'practitioner' },
+    error: options?.profileError ?? null,
+  });
   const client = {
     auth: {
       signInWithPassword,
@@ -227,6 +237,13 @@ function createLoginSupabaseMock(options?: {
         verify,
       },
     },
+    from: jest.fn(() => ({
+      select: jest.fn(() => ({
+        eq: jest.fn(() => ({
+          maybeSingle,
+        })),
+      })),
+    })),
   };
 
   return { client, mfa };
@@ -246,8 +263,7 @@ function renderLogin() {
 function getVisibleFormError(): HTMLElement {
   const alerts = screen.getAllByRole('alert');
   const paragraph = alerts.find((node) => node.tagName === 'P') as
-    | HTMLElement
-    | undefined;
+    HTMLElement | undefined;
   if (!paragraph) {
     throw new Error('Visible form error paragraph not found');
   }
@@ -384,6 +400,57 @@ describe('LoginPage MFA state machine', () => {
       expect(mockPush).toHaveBeenCalledWith('/patients');
     });
     expect(screen.queryByLabelText(/Authenticator code/i)).toBeNull();
+  });
+
+  it('keeps practitioner MFA when the profile lookup fails', async () => {
+    const { client, mfa } = createLoginSupabaseMock({
+      profileError: { message: 'network down' },
+    });
+    mockedGetClient.mockReturnValue(client as never);
+
+    renderLogin();
+    await submitCredentials();
+
+    await waitFor(() => {
+      expect(screen.getByLabelText(/Authenticator code/i)).toBeTruthy();
+    });
+    expect(mockPush).not.toHaveBeenCalledWith('/patients');
+    expect(mfa.listFactors).toHaveBeenCalled();
+  });
+
+  it('keeps practitioner MFA enrollment when the profile row is missing', async () => {
+    const { client, mfa } = createLoginSupabaseMock({
+      appRole: null,
+      listFactors: { error: null, totp: [] },
+    });
+    mockedGetClient.mockReturnValue(client as never);
+
+    renderLogin();
+    await submitCredentials();
+
+    await waitFor(() => {
+      expect(mockPush).toHaveBeenCalledWith('/mfa');
+    });
+    expect(mockPush).not.toHaveBeenCalledWith('/patients');
+    expect(mfa.listFactors).toHaveBeenCalled();
+  });
+
+  it('sends a patient account to the practitioner home barrier instead of MFA enrollment', async () => {
+    const { client, mfa } = createLoginSupabaseMock({
+      appRole: 'patient',
+      listFactors: { error: null, totp: [] },
+    });
+    mockedGetClient.mockReturnValue(client as never);
+
+    renderLogin();
+    await submitCredentials();
+
+    await waitFor(() => {
+      expect(mockPush).toHaveBeenCalledWith('/patients');
+    });
+    expect(mockPush).not.toHaveBeenCalledWith('/mfa');
+    expect(mfa.listFactors).not.toHaveBeenCalled();
+    expect(mockedClearBundle).toHaveBeenCalled();
   });
 
   it('redirects to practitioner home when there is no verified TOTP factor', async () => {

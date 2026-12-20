@@ -1,6 +1,11 @@
 import { act, render, screen, waitFor } from '@testing-library/react';
 import type { Session } from '@abstrack/supabase';
+import { fetchProfileByUserId } from '@abstrack/supabase';
 import { AuthProvider, useAuth } from './auth-provider';
+
+const fetchProfileByUserIdMock = fetchProfileByUserId as jest.MockedFunction<
+  typeof fetchProfileByUserId
+>;
 
 const getVerifiedAuthSessionMock = jest.fn();
 const signOutMock = jest.fn().mockResolvedValue({ error: null });
@@ -95,6 +100,10 @@ function readAuthState() {
 describe('AuthProvider', () => {
   beforeEach(() => {
     jest.clearAllMocks();
+    fetchProfileByUserIdMock.mockResolvedValue({
+      data: { app_role: 'practitioner' },
+      error: null,
+    } as Awaited<ReturnType<typeof fetchProfileByUserId>>);
     authStateChangeHandler = undefined;
     onAuthStateChangeMock.mockReturnValue({
       data: { subscription: { unsubscribe: unsubscribeMock } },
@@ -511,5 +520,106 @@ describe('AuthProvider', () => {
 
     expect(readAuthState().loading).toBe(false);
     expect(readAuthState().userId).toBe('practitioner-1');
+  });
+
+  it('does not reuse the previous profile role when the session user changes', async () => {
+    const practitionerSession = makeSession('practitioner-1');
+    const patientSession = makeSession('patient-2');
+
+    getVerifiedAuthSessionMock.mockResolvedValue({
+      data: {
+        user: practitionerSession.user,
+        session: practitionerSession,
+      },
+      error: null,
+    });
+
+    fetchProfileByUserIdMock.mockResolvedValue({
+      data: { app_role: 'practitioner' },
+      error: null,
+    } as Awaited<ReturnType<typeof fetchProfileByUserId>>);
+
+    function GateProbe() {
+      const { loading, gate, session } = useAuth();
+      return (
+        <div data-testid="gate-state">
+          {JSON.stringify({
+            loading,
+            userId: session?.user?.id ?? null,
+            kind: gate.kind,
+            appRole: 'appRole' in gate ? gate.appRole : null,
+          })}
+        </div>
+      );
+    }
+
+    function readGateState() {
+      return JSON.parse(
+        screen.getByTestId('gate-state').textContent ?? '{}',
+      ) as {
+        loading: boolean;
+        userId: string | null;
+        kind: string;
+        appRole: string | null;
+      };
+    }
+
+    render(
+      <AuthProvider>
+        <GateProbe />
+      </AuthProvider>,
+    );
+
+    await waitFor(() => {
+      expect(readGateState()).toEqual({
+        loading: false,
+        userId: 'practitioner-1',
+        kind: 'practitioner',
+        appRole: 'practitioner',
+      });
+    });
+
+    let resolvePatientProfile:
+      | ((value: Awaited<ReturnType<typeof fetchProfileByUserId>>) => void)
+      | undefined;
+    fetchProfileByUserIdMock.mockImplementation(
+      () =>
+        new Promise((resolve) => {
+          resolvePatientProfile = resolve;
+        }),
+    );
+    getVerifiedAuthSessionMock.mockResolvedValue({
+      data: { user: patientSession.user, session: patientSession },
+      error: null,
+    });
+
+    act(() => {
+      authStateChangeHandler?.('SIGNED_IN');
+    });
+
+    await waitFor(() => {
+      expect(readGateState().userId).toBe('patient-2');
+    });
+
+    expect(readGateState()).toEqual({
+      loading: true,
+      userId: 'patient-2',
+      kind: 'profile_loading',
+      appRole: null,
+    });
+
+    resolvePatientProfile?.({
+      data: { app_role: 'patient' },
+      error: null,
+    } as Awaited<ReturnType<typeof fetchProfileByUserId>>);
+
+    await waitFor(() => {
+      expect(readGateState()).toEqual({
+        loading: false,
+        userId: 'patient-2',
+        kind: 'wrong_app_role',
+        appRole: 'patient',
+      });
+    });
   });
 });

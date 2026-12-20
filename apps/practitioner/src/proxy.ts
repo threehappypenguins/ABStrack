@@ -3,10 +3,7 @@ import { createSupabaseServerClient } from '@abstrack/supabase/server';
 
 const authRoutes = ['/login'];
 
-function copySupabaseAuthCacheHeaders(
-  from: NextResponse,
-  to: NextResponse,
-) {
+function copySupabaseAuthCacheHeaders(from: NextResponse, to: NextResponse) {
   for (const header of ['cache-control', 'expires', 'pragma'] as const) {
     const value = from.headers.get(header);
     if (value) {

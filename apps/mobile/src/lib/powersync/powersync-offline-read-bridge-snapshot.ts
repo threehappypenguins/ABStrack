@@ -97,9 +97,9 @@ export function canUsePowerSyncReplicaForOfflineReads(): boolean {
     (snapshot.firstSyncLandingHydrated && snapshot.firstSyncLandedOnDevice);
   return Boolean(
     snapshot.database &&
-      snapshot.powerSyncUrlConfigured &&
-      snapshot.localSqliteInitialized &&
-      mirrorDataTrusted,
+    snapshot.powerSyncUrlConfigured &&
+    snapshot.localSqliteInitialized &&
+    mirrorDataTrusted,
   );
 }
 

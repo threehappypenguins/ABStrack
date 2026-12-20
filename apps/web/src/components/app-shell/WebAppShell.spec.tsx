@@ -1,5 +1,6 @@
 import '@testing-library/jest-dom';
 import { render, screen } from '@testing-library/react';
+import type { UserAppGate } from '@abstrack/supabase';
 import type { ReactNode } from 'react';
 
 const usePathnameMock = jest.fn(() => '/dashboard');
@@ -12,12 +13,20 @@ const authState: {
   loading: true,
 };
 
+const gateState: { current: UserAppGate } = {
+  current: { kind: 'user', appRole: 'patient' },
+};
+
 jest.mock('next/navigation', () => ({
   usePathname: () => usePathnameMock(),
 }));
 
 jest.mock('../../lib/auth-provider', () => ({
   useAuth: () => authState,
+}));
+
+jest.mock('../../lib/use-web-user-app-gate', () => ({
+  useWebUserAppGate: () => gateState.current,
 }));
 
 jest.mock('./AuthenticatedShell', () => ({
@@ -31,6 +40,21 @@ jest.mock('./AuthenticatedShell', () => ({
     <div data-testid="authenticated-shell" data-email={email ?? ''}>
       {children}
     </div>
+  ),
+}));
+
+jest.mock('./UserWebAccountGate', () => ({
+  UserWebAccountGateLoading: () => (
+    <p data-testid="account-gate-loading">Checking account access…</p>
+  ),
+  UserWebPractitionerWrongAccountBarrier: () => (
+    <p data-testid="practitioner-wrong-account">
+      You&apos;re a practitioner signed into the patient web app. You need to
+      log out.
+    </p>
+  ),
+  UserWebProfileErrorBarrier: () => (
+    <p data-testid="profile-error-barrier">Could not load your profile</p>
   ),
 }));
 
@@ -55,6 +79,7 @@ describe('WebAppShell', () => {
   beforeEach(() => {
     authState.session = null;
     authState.loading = true;
+    gateState.current = { kind: 'user', appRole: 'patient' };
     usePathnameMock.mockReturnValue('/dashboard');
   });
 
@@ -103,5 +128,45 @@ describe('WebAppShell', () => {
     );
     expect(screen.getByTestId('page-child')).toBeInTheDocument();
     expect(interimWrapper()).toBeNull();
+  });
+
+  it('waits for the profile gate before showing the authenticated shell', () => {
+    authState.loading = false;
+    authState.session = { user: { email: 'user@example.com' } };
+    gateState.current = { kind: 'profile_loading' };
+
+    renderShell('/dashboard');
+
+    expect(screen.getByTestId('account-gate-loading')).toBeInTheDocument();
+    expect(screen.queryByTestId('authenticated-shell')).not.toBeInTheDocument();
+    expect(screen.queryByTestId('page-child')).not.toBeInTheDocument();
+  });
+
+  it('shows a practitioner wrong-account message instead of the patient app', () => {
+    authState.loading = false;
+    authState.session = { user: { email: 'clinician@example.com' } };
+    gateState.current = { kind: 'wrong_app_role', appRole: 'practitioner' };
+
+    renderShell('/dashboard');
+
+    expect(screen.getByTestId('practitioner-wrong-account')).toHaveTextContent(
+      /practitioner signed into the patient web app/i,
+    );
+    expect(screen.queryByTestId('authenticated-shell')).not.toBeInTheDocument();
+    expect(screen.queryByTestId('page-child')).not.toBeInTheDocument();
+  });
+
+  it('fails closed when the profile cannot be loaded', () => {
+    authState.loading = false;
+    authState.session = { user: { email: 'user@example.com' } };
+    gateState.current = {
+      kind: 'profile_error',
+      error: new Error('network'),
+    };
+
+    renderShell('/dashboard');
+
+    expect(screen.getByTestId('profile-error-barrier')).toBeInTheDocument();
+    expect(screen.queryByTestId('authenticated-shell')).not.toBeInTheDocument();
   });
 });

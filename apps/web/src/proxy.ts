@@ -23,10 +23,7 @@ function isProtectedPath(pathname: string, route: string): boolean {
 // Public auth routes that redirect authenticated users
 const authRoutes = ['/login', '/signup', '/forgot-password'];
 
-function copySupabaseAuthCacheHeaders(
-  from: NextResponse,
-  to: NextResponse,
-) {
+function copySupabaseAuthCacheHeaders(from: NextResponse, to: NextResponse) {
   for (const header of ['cache-control', 'expires', 'pragma'] as const) {
     const value = from.headers.get(header);
     if (value) {
